@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0d17" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Float Gallery" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>Float Gallery</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-gradient: radial-gradient(circle at center, #1b1f33 0%, #0b0d17 100%);
+      --orb-1: rgba(96, 165, 250, 0.22);
+      --orb-2: rgba(168, 85, 247, 0.18);
+      --room-wall-top: #232944; --room-wall-bottom: #14182a;
+      --room-ceiling: #111424; --room-floor: #0c0f1b;
+      --room-trim: rgba(148, 163, 184, 0.22); --room-door: #2c3456;
+      --room-frame-bg: rgba(255, 255, 255, 0.12);
+      --holo-x: 50%; --holo-y: 50%; --holo-angle: 125deg;
+    }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden; position: relative;
+      background: var(--bg-gradient); color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
+      user-select: none; -webkit-tap-highlight-color: transparent;
+    }
+    .bg-orbs {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(circle at 12% 14%, var(--orb-1) 0%, transparent 52%),
+        radial-gradient(circle at 88% 86%, var(--orb-2) 0%, transparent 52%);
+    }
+    .toolbar {
+      position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%;
+      transform: translateX(-50%); z-index: 200;
+      display: flex; gap: 4px; align-items: center;
+      background: rgba(15, 19, 34, 0.85); padding: 5px 7px; border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+      white-space: nowrap; max-width: calc(100vw - 12px);
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .toolbar::-webkit-scrollbar { display: none; }
+    .logo-btn {
+      width: 30px; height: 30px; border-radius: 50%; border: none; flex-shrink: 0;
+      background: rgba(255, 255, 255, 0.1); cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .logo-wheel { width: 22px; height: 22px; animation: spinLogo 14s linear infinite; }
+    @keyframes spinLogo { to { transform: rotate(360deg); } }
+    .icon-btn, .pill-btn {
+      background: rgba(255, 255, 255, 0.12); color: #fff; border: none;
+      border-radius: 999px; font-size: 12px; font-weight: 500; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center;
+      gap: 4px; flex-shrink: 0;
+    }
+    .icon-btn { width: 30px; height: 30px; }
+    .pill-btn { padding: 6px 10px; height: 30px; }
+    .icon-btn svg, .pill-btn svg {
+      width: 14px; height: 14px; stroke: currentColor; fill: none;
+      stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    }
+    .mode-switch {
+      display: flex; background: rgba(0, 0, 0, 0.35);
+      border-radius: 999px; padding: 2px; flex-shrink: 0;
+    }
+    .mode-switch button {
+      background: transparent; color: rgba(255, 255, 255, 0.65); border: none;
+      padding: 4px 8px; border-radius: 999px; font-size: 11px;
+      font-weight: 500; cursor: pointer;
+    }
+    .mode-switch button.active { background: rgba(255, 255, 255, 0.22); color: #fff; }
+    #albumBtnLabel { max-width: 58px; overflow: hidden; text-overflow: ellipsis; }
+    #fileInput, #cameraCaptureInput, #installBtn { display: none; }
+    #installBtn.show { display: inline-flex; background: rgba(59, 130, 246, 0.45); }
+    .popover {
+      position: fixed; top: 58px; left: 50%; z-index: 300;
+      transform: translateX(-50%) translateY(-8px);
+      width: min(320px, calc(100vw - 24px));
+      background: rgba(16, 20, 36, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 20px;
+      padding: 14px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      opacity: 0; pointer-events: none; transition: opacity 0.16s, transform 0.16s;
+    }
+    .popover.open { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+    .popover-title {
+      font-size: 11px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.55); margin-bottom: 10px;
+    }
+    .album-list { display: flex; flex-direction: column; gap: 6px; max-height: 200px; overflow-y: auto; margin-bottom: 10px; }
+    .album-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.06);
+      cursor: pointer; font-size: 13px;
+    }
+    .album-item.active { background: rgba(255, 255, 255, 0.22); font-weight: 600; }
+    .album-del { background: none; border: none; color: rgba(255, 255, 255, 0.5); cursor: pointer; font-size: 15px; padding: 0 4px; }
+    .popover-action {
+      width: 100%; padding: 9px; border: none; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 13px; cursor: pointer;
+    }
+    .bg-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    .bg-swatch { height: 40px; border-radius: 10px; border: 2px solid rgba(255, 255, 255, 0.18); cursor: pointer; position: relative; overflow: hidden; }
+    .bg-swatch.active { border-color: #fff; }
+    .bg-swatch span {
+      position: absolute; inset: auto 0 0 0; padding: 2px; font-size: 9px;
+      background: rgba(0, 0, 0, 0.48); color: #fff; text-align: center;
+    }
+    .glass-row, .alpha-row { padding: 9px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); font-size: 12px; margin-bottom: 8px; }
+    .glass-row { display: flex; align-items: center; justify-content: space-between; }
+    .alpha-head { display: flex; justify-content: space-between; margin-bottom: 5px; }
+    .alpha-row input { width: 100%; accent-color: #60a5fa; }
+    .switch { position: relative; width: 38px; height: 22px; background: rgba(255, 255, 255, 0.2); border-radius: 999px; border: none; cursor: pointer; }
+    .switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+    .switch.on { background: rgba(96, 165, 250, 0.85); }
+    .switch.on::after { transform: translateX(16px); }
+
+    #stage { position: relative; z-index: 10; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+    .card {
+      position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; border-radius: 20px;
+      overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(18, 22, 38, 0.85); will-change: transform, opacity; cursor: pointer;
+    }
+    body.glass-on .card {
+      padding: 8px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.07));
+      border: 1px solid rgba(255, 255, 255, 0.38);
+      box-shadow: 0 22px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+    .card img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; display: block; border-radius: 14px; }
+    .card img.is-sticker { object-fit: contain; background: transparent; }
+    body.low-poly .card { border-radius: 6px; box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.55); border: 2px solid rgba(255, 255, 255, 0.55); }
+    body.low-poly .card img { border-radius: 2px; image-rendering: pixelated; }
+
+    .holo-overlay { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; mix-blend-mode: color-dodge; }
+    .has-holo .holo-overlay { opacity: 0.72; }
+    .holo-prism .holo-overlay {
+      background:
+        repeating-linear-gradient(0deg, rgba(255,255,255,0.08) 0 2px, transparent 2px 4px),
+        linear-gradient(var(--holo-angle), rgba(255,0,128,0.45), rgba(255,230,0,0.4), rgba(0,255,200,0.45), rgba(90,120,255,0.5)),
+        radial-gradient(circle at var(--holo-x) var(--holo-y), rgba(255,255,255,0.65), transparent 55%);
+    }
+    .holo-cyan .holo-overlay {
+      background:
+        repeating-linear-gradient(0deg, rgba(56,189,248,0.16) 0 2px, transparent 2px 5px),
+        linear-gradient(var(--holo-angle), rgba(6,182,212,0.55), rgba(59,130,246,0.45), rgba(16,185,129,0.45)),
+        radial-gradient(circle at var(--holo-x) var(--holo-y), rgba(186,230,253,0.75), transparent 55%);
+    }
+    .holo-gold .holo-overlay {
+      background:
+        repeating-linear-gradient(45deg, rgba(253,224,71,0.12) 0 2px, transparent 2px 6px),
+        linear-gradient(var(--holo-angle), rgba(250,204,21,0.55), rgba(249,115,22,0.4), rgba(244,63,94,0.45)),
+        radial-gradient(circle at var(--holo-x) var(--holo-y), rgba(255,255,255,0.7), transparent 52%);
+    }
+    .swipe-handle {
+      position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%;
+      transform: translateX(-50%); z-index: 150;
+      display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(15, 19, 34, 0.78);
+      color: rgba(255, 255, 255, 0.88); font-size: 12px; cursor: pointer;
+    }
+    #gridOverlay {
+      position: fixed; inset: 0; z-index: 400; background: #0b0d17;
+      display: flex; flex-direction: column; transform: translateY(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none;
+    }
+    #gridOverlay.open { transform: translateY(0); pointer-events: auto; }
+    .grid-header { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 18px 16px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); touch-action: none; }
+    .grid-drag-pill { position: absolute; top: 7px; left: 50%; transform: translateX(-50%); width: 40px; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.28); }
+    .grid-top-row, .grid-look-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .grid-look-switch { display: inline-flex; background: rgba(255, 255, 255, 0.08); border-radius: 999px; padding: 2px; border: 1px solid rgba(255, 255, 255, 0.12); }
+    .grid-look-switch button { background: transparent; color: rgba(255, 255, 255, 0.65); border: none; width: 34px; height: 28px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    .grid-look-switch button svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .grid-look-switch button.active { background: rgba(255, 255, 255, 0.22); color: #fff; }
+    .grid-scroll { flex: 1; overflow-y: auto; padding: 6px; }
+    .masonry { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; max-width: 1100px; margin: 0 auto; }
+    .masonry.look-small { grid-template-columns: repeat(4, 1fr); gap: 3px; }
+    .masonry.look-big { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .grid-item { position: relative; aspect-ratio: 1 / 1; border-radius: 6px; overflow: hidden; background: rgba(255, 255, 255, 0.06); cursor: pointer; }
+    .grid-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .grid-item.selected { outline: 3px solid #60a5fa; outline-offset: -3px; transform: scale(0.95); }
+    .grid-check { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: rgba(0, 0, 0, 0.45); display: none; align-items: center; justify-content: center; font-size: 12px; }
+    #gridOverlay.selecting .grid-check { display: flex; }
+    .grid-item.selected .grid-check { background: #3b82f6; border-color: #3b82f6; }
+    .select-bar { display: none; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid rgba(255, 255, 255, 0.12); background: rgba(15, 19, 34, 0.98); }
+    #gridOverlay.selecting .select-bar { display: flex; }
+    .select-bar input { flex: 1; min-width: 100px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px; padding: 7px 12px; color: #fff; font-size: 13px; }
+    /* 3D Room */
+    #roomOverlay { position: fixed; inset: 0; z-index: 430; background: var(--room-floor); display: none; overflow: hidden; touch-action: none; cursor: grab; }
+    #roomOverlay.open { display: block; }
+    .room-hud { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 460; display: flex; align-items: center; gap: 6px; background: rgba(15, 19, 34, 0.82); padding: 6px 9px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); white-space: nowrap; }
+    #roomArrangeBtn.active { background: #3b82f6; }
+    .room-hint { position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 460; padding: 6px 14px; border-radius: 999px; background: rgba(15, 19, 34, 0.72); border: 1px solid rgba(255, 255, 255, 0.14); font-size: 12px; color: rgba(255, 255, 255, 0.85); pointer-events: none; white-space: nowrap; }
+    #roomOverlay.arranging .room-hint { display: none; }
+    #roomViewport { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; perspective: var(--room-persp, 460px); overflow: hidden; }
+    #roomCamera { position: relative; width: 0; height: 0; transform-style: preserve-3d; transition: opacity 0.2s; }
+    .room-surface { position: absolute; transform-style: preserve-3d; backface-visibility: hidden; }
+    .room-wall { width: 1004px; height: 644px; margin-left: -502px; margin-top: -322px; background: linear-gradient(180deg, var(--room-wall-top) 0%, var(--room-wall-bottom) 100%); box-shadow: inset 0 0 100px rgba(0, 0, 0, 0.35); }
+    .room-ceiling { width: 1004px; height: 1004px; margin-left: -502px; margin-top: -502px; background: radial-gradient(circle, rgba(255,255,255,0.08) 0%, var(--room-ceiling) 75%); }
+    .room-floor { width: 1004px; height: 1004px; margin-left: -502px; margin-top: -502px; background: repeating-linear-gradient(90deg, rgba(255,255,255,0.03) 0 2px, transparent 2px 76px), radial-gradient(circle, rgba(255,255,255,0.06) 0%, var(--room-floor) 80%); }
+    .wall-art-slot { position: absolute; top: 50%; transform: translate(-50%, -50%); padding: 10px; border-radius: 8px; background: var(--room-frame-bg); border: 2px solid rgba(255, 255, 255, 0.42); box-shadow: 0 20px 40px rgba(0, 0, 0, 0.55); cursor: pointer; }
+    .wall-art-slot.selected { border-color: #60a5fa; box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.55); }
+    .wall-art-slot img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 3px; pointer-events: none; }
+    .room-door { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); width: 210px; height: 390px; border-radius: 10px 10px 0 0; background: linear-gradient(180deg, var(--room-door) 0%, rgba(0,0,0,0.36) 100%); border: 8px solid var(--room-trim); border-bottom: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+    .door-panel { width: 74%; height: 34%; border: 2px solid rgba(255, 255, 255, 0.16); border-radius: 4px; pointer-events: none; }
+    .door-knob { position: absolute; right: 20px; top: 52%; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fde68a, #b45309); }
+    .door-sign { position: absolute; top: 28px; padding: 6px 14px; border-radius: 999px; background: rgba(15, 19, 34, 0.78); border: 1px solid rgba(255, 255, 255, 0.28); font-size: 13px; font-weight: 600; }
+    #roomAdjustBar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 470; background: rgba(14, 18, 32, 0.95); border-top: 1px solid rgba(255, 255, 255, 0.16); padding: 12px 16px max(14px, env(safe-area-inset-bottom)); display: none; flex-direction: column; gap: 8px; }
+    #roomOverlay.arranging #roomAdjustBar { display: flex; }
+    .adj-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 520px; width: 100%; margin: 0 auto; font-size: 11px; }
+    .adj-grid input { width: 100%; accent-color: #60a5fa; }
+    .adj-row { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+    .adj-row button { background: rgba(255, 255, 255, 0.12); color: #fff; border: none; border-radius: 999px; padding: 5px 11px; font-size: 12px; cursor: pointer; }
+    .adj-row button.active { background: #3b82f6; }
+
+    /* Lightbox, EXIF, Editor & Screensaver */
+    #lightbox:not(.open) { display: none !important; }
+    #lightbox { position: fixed; inset: 0; z-index: 500; background: rgba(5, 7, 15, 0.95); display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; }
+    #lightboxStage { position: relative; display: flex; align-items: center; justify-content: center; transform-origin: center center; transition: transform 0.16s ease-out; }
+    #lightboxStage.dragging { transition: none; }
+    #lightboxImg { max-width: 92vw; max-height: 76vh; border-radius: 14px; box-shadow: 0 25px 70px rgba(0, 0, 0, 0.75); user-select: none; cursor: grab; display: block; }
+    #lightbox.editing #lightboxImg { max-height: 52vh; }
+    #lightbox.editing #lightboxStage { transform: translateY(-88px) !important; }
+    .lightbox-top { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 520; display: flex; justify-content: space-between; pointer-events: none; }
+    .lightbox-top-group { display: flex; gap: 6px; pointer-events: none; }
+    .lightbox-top button { pointer-events: auto; height: 34px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 13px; cursor: pointer; padding: 0 10px; display: inline-flex; align-items: center; }
+    #lbDeleteBtn.confirming { background: rgba(239, 68, 68, 0.85); }
+    #lightbox.editing .lightbox-top, #lightbox.editing .lightbox-zoom-bar { display: none; }
+    .lightbox-zoom-bar { position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 520; display: flex; gap: 6px; padding: 6px 10px; border-radius: 999px; background: rgba(15, 19, 34, 0.88); border: 1px solid rgba(255, 255, 255, 0.18); }
+    .lightbox-zoom-bar button { background: rgba(255, 255, 255, 0.14); color: #fff; border: none; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    #exifDrawer { position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%) translateY(16px); z-index: 525; width: min(330px, calc(100vw - 24px)); background: rgba(16, 20, 36, 0.96); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 18px; padding: 14px 16px; opacity: 0; pointer-events: none; transition: opacity 0.18s, transform 0.18s; }
+    #exifDrawer.open { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
+    .exif-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 12px; font-size: 12px; margin-top: 8px; }
+    .exif-cell span { display: block; color: rgba(255, 255, 255, 0.48); font-size: 10px; }
+    .egg-btn { position: absolute; right: 10px; bottom: 8px; width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.06); cursor: pointer; font-size: 13px; }
+    .egg-btn.unlocked { background: rgba(250, 204, 21, 0.28); border-color: rgba(250, 204, 21, 0.7); }
+    #lbEditPanel { position: fixed; bottom: 0; left: 0; right: 0; z-index: 530; background: rgba(14, 18, 32, 0.97); border-top: 1px solid rgba(255, 255, 255, 0.14); padding: 10px 14px max(14px, env(safe-area-inset-bottom)); display: none; flex-direction: column; gap: 9px; }
+    #lightbox.editing #lbEditPanel { display: flex; }
+    .edit-tabs { display: flex; justify-content: center; gap: 6px; }
+    .edit-tabs button { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.7); border: none; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .edit-tabs button.active { background: #3b82f6; color: #fff; }
+    .edit-tab-pane { display: none; flex-direction: column; gap: 8px; }
+    .edit-tab-pane.active { display: flex; }
+    .film-pills { display: flex; gap: 7px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+    .film-pills::-webkit-scrollbar { display: none; }
+    .film-pill { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 12px; border-radius: 14px; flex-shrink: 0; background: rgba(255, 255, 255, 0.08); border: 1.5px solid rgba(255, 255, 255, 0.14); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .film-pill small { font-size: 10px; font-weight: 400; color: rgba(255, 255, 255, 0.62); }
+    .film-pill.active { background: rgba(59, 130, 246, 0.28); border-color: #60a5fa; }
+    .edit-slider-row { display: flex; align-items: center; gap: 10px; max-width: 440px; width: 100%; margin: 0 auto; font-size: 12px; }
+    .edit-slider-row input { flex: 1; accent-color: #60a5fa; }
+    .edit-actions { display: flex; max-width: 440px; width: 100%; margin: 0 auto; gap: 8px; }
+    .edit-actions button { flex: 1; height: 36px; border-radius: 999px; border: none; font-size: 13px; font-weight: 600; cursor: pointer; }
+    #editCancelBtn { background: rgba(255, 255, 255, 0.12); color: #fff; }
+    #editSaveBtn { background: #3b82f6; color: #fff; }
+    #screensaverOverlay { position: fixed; inset: 0; z-index: 600; background: #030408; display: none; flex-direction: column; align-items: center; justify-content: space-between; padding: max(26px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); cursor: pointer; }
+    #screensaverOverlay.open { display: flex; }
+    .saver-clock { text-align: center; }
+    .saver-time { font-size: clamp(44px, 11vw, 72px); font-weight: 200; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.88); line-height: 1; }
+    .saver-date { font-size: 13px; color: rgba(255, 255, 255, 0.45); margin-top: 6px; text-transform: uppercase; }
+    .office-stage { position: relative; width: 280px; height: 185px; perspective: 620px; display: flex; align-items: center; justify-content: center; }
+    .office-3d { position: relative; width: 240px; height: 150px; transform-style: preserve-3d; animation: officeSway 14s ease-in-out infinite alternate; }
+    @keyframes officeSway { 0% { transform: rotateX(9deg) rotateY(-16deg); } 100% { transform: rotateX(12deg) rotateY(14deg); } }
+    .office-wall { position: absolute; inset: 0; background: linear-gradient(180deg, #131726 0%, #0b0e18 100%); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 8px; transform: translateZ(-45px); }
+    .office-desk { position: absolute; left: -12px; right: -12px; bottom: 0; height: 85px; background: linear-gradient(180deg, #27211d 0%, #14100e 100%); border-top: 2px solid rgba(255, 255, 255, 0.12); transform-origin: bottom; transform: rotateX(72deg); border-radius: 4px; }
+    .office-lamp { position: absolute; left: 16px; bottom: 26px; width: 26px; height: 64px; transform: translateZ(5px); }
+    .lamp-shade { width: 28px; height: 16px; background: #fbbf24; border-radius: 12px 12px 2px 2px; box-shadow: 0 12px 34px rgba(251, 191, 36, 0.55); }
+    .lamp-stem { width: 3px; height: 42px; background: #64748b; margin: 0 auto; }
+    .lamp-base { width: 20px; height: 5px; background: #475569; margin: 0 auto; border-radius: 3px; }
+    .office-monitor { position: absolute; left: 50%; bottom: 32px; transform: translateX(-50%) translateZ(10px); width: 134px; height: 84px; background: #0f172a; border: 4px solid #334155; border-radius: 6px; box-shadow: 0 10px 30px rgba(59, 130, 246, 0.25); overflow: hidden; }
+    .office-monitor img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .monitor-stand { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%) translateZ(6px); width: 16px; height: 16px; background: #334155; }
+    .office-plant { position: absolute; right: 20px; bottom: 24px; transform: translateZ(14px); width: 18px; height: 22px; background: #78350f; border-radius: 2px 2px 6px 6px; }
+    .office-plant::before { content: ''; position: absolute; top: -14px; left: -3px; width: 24px; height: 18px; background: radial-gradient(circle, #10b981, #065f46); border-radius: 50%; }
+    .saver-wheel-wrap { position: relative; width: 260px; height: 82px; overflow: hidden; }
+    .saver-card { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.22); }
+    .saver-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .saver-tap-hint { font-size: 11px; color: rgba(255, 255, 255, 0.35); }
+  </style>
+</head>
+<body class="glass-on">
+  <div class="bg-orbs"></div>
+
+  <div class="toolbar">
+    <button id="logoBtn" class="logo-btn" type="button" title="Float Gallery">
+      <svg class="logo-wheel" viewBox="0 0 32 32">
+        <circle cx="16" cy="16" r="12" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.5"/>
+        <rect x="12" y="2" width="8" height="6" rx="1.5" fill="#60a5fa"/>
+        <rect x="22" y="13" width="8" height="6" rx="1.5" fill="#a78bfa" transform="rotate(90 26 16)"/>
+        <rect x="12" y="24" width="8" height="6" rx="1.5" fill="#38bdf8"/>
+        <rect x="2" y="13" width="8" height="6" rx="1.5" fill="#f472b6" transform="rotate(90 6 16)"/>
+      </svg>
+    </button>
+    <label for="cameraCaptureInput" class="icon-btn" title="Take Photo">
+      <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+    </label>
+    <input type="file" id="cameraCaptureInput" accept="image/*" capture="environment" />
+    <label for="fileInput" class="icon-btn" title="Add Pictures">
+      <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </label>
+    <input type="file" id="fileInput" multiple accept="image/*" />
+    <button id="albumsBtn" class="pill-btn" type="button">
+      <span id="albumBtnLabel">All</span>
+      <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+    <div class="mode-switch">
+      <button id="steadyBtn" class="active" type="button">Steady</button>
+      <button id="floatingBtn" type="button">Float</button>
+    </div>
+    <button id="bgBtn" class="icon-btn" type="button" title="Background & Glass">
+      <svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+    </button>
+    <button id="saverBtn" class="icon-btn" type="button" title="Low Energy Screensaver">
+      <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+    <button id="installBtn" class="icon-btn" type="button" title="Install App">
+      <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    </button>
+  </div>
+
+  <div id="albumsPopover" class="popover">
+    <div class="popover-title">Albums</div>
+    <div id="albumList" class="album-list"></div>
+    <button id="newAlbumFromMenu" class="popover-action" type="button">+ Create Album from Photos</button>
+  </div>
+
+  <div id="bgPopover" class="popover">
+    <div class="popover-title">Background &amp; Transparency</div>
+    <div id="bgGrid" class="bg-grid"></div>
+    <div class="glass-row"><span>Glass Effect Frames</span><button id="glassSwitch" class="switch on" type="button"></button></div>
+    <div class="alpha-row">
+      <div class="alpha-head"><span>Picture &amp; Frame Transparency</span><span id="alphaPctLabel">0%</span></div>
+      <input id="alphaSlider" type="range" min="0" max="85" value="0" />
+    </div>
+  </div>
+
+  <div id="stage"></div>
+  <button id="swipeHandle" class="swipe-handle" type="button">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="18 15 12 9 6 15"/></svg>
+    Swipe up for grid
+  </button>
+
+  <div id="gridOverlay" aria-hidden="true">
+    <div id="gridHeader" class="grid-header">
+      <div class="grid-drag-pill"></div>
+      <div class="grid-top-row">
+        <div><strong id="gridTitle">All Photos</strong> <span id="gridCount" style="opacity:0.6;font-size:13px;">0</span></div>
+        <div style="display:flex;gap:8px;">
+          <button id="selectModeBtn" class="pill-btn" type="button">Select</button>
+          <button id="closeGridBtn" class="icon-btn" type="button"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+      </div>
+      <div class="grid-look-bar">
+        <div id="gridLookSwitch" class="grid-look-switch">
+          <button data-look="small" type="button"><svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="7" height="7" rx="1.5"/></svg></button>
+          <button data-look="medium" class="active" type="button"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+          <button data-look="big" type="button"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/></svg></button>
+          <button data-look="wall" type="button"><svg viewBox="0 0 24 24"><path d="M12 2.5l8 4.5v10l-8 4.5-8-4.5V7l8-4.5z"/><polyline points="4 7 12 11.5 20 7"/><line x1="12" y1="11.5" x2="12" y2="21.5"/></svg></button>
+        </div>
+        <span style="font-size:11px;opacity:0.45;">Slide down to close</span>
+      </div>
+    </div>
+    <div id="gridScroll" class="grid-scroll"><div id="masonryGrid" class="masonry look-medium"></div></div>
+    <div class="select-bar">
+      <span id="selectCountLabel" style="font-size:12px;opacity:0.8;">0 selected</span>
+      <input id="albumNameInput" type="text" placeholder="Album name..." maxlength="32" />
+      <button id="gridEditBtn" class="pill-btn" type="button" style="display:none;background:rgba(59,130,246,0.45);">Edit</button>
+      <button id="saveAlbumBtn" class="pill-btn" type="button">Album</button>
+      <button id="deleteSelectedBtn" class="pill-btn" type="button" style="background:rgba(239,68,68,0.45);">Delete</button>
+      <button id="removeFromAlbumBtn" class="pill-btn" type="button" style="display:none;background:rgba(245,158,11,0.38);">Unlink</button>
+    </div>
+  </div>
+  <div id="roomOverlay" aria-hidden="true">
+    <div class="room-hud">
+      <button id="roomToGridBtn" class="pill-btn" type="button">Grid</button>
+      <button id="roomPrevBtn" class="icon-btn" type="button">‹</button>
+      <span id="roomIndicator" style="font-size:12px;font-weight:600;padding:0 5px;">Room 1 / 1</span>
+      <button id="roomNextBtn" class="icon-btn" type="button">›</button>
+      <button id="roomArrangeBtn" class="pill-btn" type="button">Arrange</button>
+      <button id="roomExitBtn" class="pill-btn" type="button">Circle</button>
+    </div>
+    <div id="roomViewport"><div id="roomCamera"></div></div>
+    <div class="room-hint">Drag 360° • Tap picture to zoom • Tap Arrange to resize &amp; move</div>
+    <div id="roomAdjustBar">
+      <div class="adj-grid">
+        <div><span>Size</span><input id="roomSizeSlider" type="range" min="60" max="155" value="100" /></div>
+        <div><span>Left / Right</span><input id="roomXSlider" type="range" min="18" max="82" value="50" /></div>
+        <div><span>Height</span><input id="roomYSlider" type="range" min="28" max="68" value="50" /></div>
+      </div>
+      <div class="adj-row">
+        <button data-wall="0" type="button">Wall 1</button>
+        <button data-wall="1" type="button">Wall 2</button>
+        <button data-wall="2" type="button">Wall 3</button>
+        <button id="roomResetLayoutBtn" type="button">Reset Room</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="lightbox">
+    <div class="lightbox-top">
+      <button id="lbDeleteBtn" type="button" title="Remove">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+      </button>
+      <div class="lightbox-top-group">
+        <button id="lbExifBtn" type="button">ⓘ</button>
+        <button id="lbEditBtn" type="button">Edit</button>
+        <button id="lbShareBtn" type="button">Share</button>
+        <button id="closeLightboxBtn" type="button">×</button>
+      </div>
+    </div>
+    <div id="lightboxStage"><img id="lightboxImg" alt="Selected photo" /><div class="holo-overlay"></div></div>
+    <div id="exifDrawer">
+      <div style="font-size:11px;font-weight:600;color:rgba(255,255,255,0.6);text-transform:uppercase;">Photo Info (EXIF)</div>
+      <div id="exifRows" class="exif-rows"></div>
+      <button id="eggBtn" class="egg-btn" type="button" title="Low-Poly Wheel">🥚</button>
+    </div>
+    <div class="lightbox-zoom-bar">
+      <button id="lbPrevBtn" type="button">‹</button>
+      <button id="zoomOutBtn" type="button">−</button>
+      <button id="zoomResetBtn" type="button">1×</button>
+      <button id="zoomInBtn" type="button">+</button>
+      <button id="lbNextBtn" type="button">›</button>
+    </div>
+    <div id="lbEditPanel">
+      <div class="edit-tabs">
+        <button data-tab="film" class="active" type="button">Film</button>
+        <button data-tab="holo" type="button">Holo</button>
+        <button data-tab="sticker" type="button">Sticker</button>
+      </div>
+      <div id="pane-film" class="edit-tab-pane active">
+        <div id="filmPills" class="film-pills"></div>
+        <div class="edit-slider-row"><span>Strength</span><input id="filmStrengthSlider" type="range" min="0" max="100" value="100" /><span id="filmStrengthLabel">100%</span></div>
+      </div>
+      <div id="pane-holo" class="edit-tab-pane">
+        <div id="holoPills" class="film-pills">
+          <button class="film-pill active" data-holo="none" type="button">None<small>Normal</small></button>
+          <button class="film-pill" data-holo="prism" type="button">Prism Holo<small>Rainbow</small></button>
+          <button class="film-pill" data-holo="cyan" type="button">Cyber Cyan<small>Neon</small></button>
+          <button class="film-pill" data-holo="gold" type="button">Solar Gold<small>Foil</small></button>
+        </div>
+      </div>
+      <div id="pane-sticker" class="edit-tab-pane">
+        <div id="stickerPills" class="film-pills">
+          <button class="film-pill active" data-shape="rounded" type="button">Rounded<small>Die-cut</small></button>
+          <button class="film-pill" data-shape="circle" type="button">Circle<small>Badge</small></button>
+          <button class="film-pill" data-shape="star" type="button">Star<small>Pop</small></button>
+          <button class="film-pill" data-shape="heart" type="button">Heart<small>Love</small></button>
+          <button class="film-pill" data-shape="cutout" type="button">Auto Cutout<small>Remove BG</small></button>
+        </div>
+        <div class="edit-slider-row">
+          <span>Border</span><input id="stickerBorderSlider" type="range" min="0" max="26" value="12" />
+          <button id="exportStickerBtn" class="pill-btn" type="button" style="background:rgba(16,185,129,0.45);">Share PNG</button>
+        </div>
+      </div>
+      <div class="edit-actions"><button id="editCancelBtn" type="button">Cancel</button><button id="editSaveBtn" type="button">Save</button></div>
+    </div>
+  </div>
+
+  <div id="screensaverOverlay" aria-hidden="true">
+    <div class="saver-clock"><div id="saverTime" class="saver-time">00:00</div><div id="saverDate" class="saver-date"></div></div>
+    <div class="office-stage">
+      <div class="office-3d">
+        <div class="office-wall"></div><div class="office-desk"></div>
+        <div class="office-lamp"><div class="lamp-shade"></div><div class="lamp-stem"></div><div class="lamp-base"></div></div>
+        <div class="monitor-stand"></div><div class="office-monitor"><img id="saverMonitorImg" alt="" /></div><div class="office-plant"></div>
+      </div>
+    </div>
+    <div id="saverWheelWrap" class="saver-wheel-wrap"></div>
+    <div class="saver-tap-hint">Low Energy Mode • Tap anywhere to wake</div>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const stage = $('stage'), logoBtn = $('logoBtn');
+    const cameraCaptureInput = $('cameraCaptureInput'), fileInput = $('fileInput');
+    const installBtn = $('installBtn'), albumsBtn = $('albumsBtn'), albumBtnLabel = $('albumBtnLabel');
+    const albumsPopover = $('albumsPopover'), albumList = $('albumList'), newAlbumFromMenu = $('newAlbumFromMenu');
+    const steadyBtn = $('steadyBtn'), floatingBtn = $('floatingBtn'), bgBtn = $('bgBtn');
+    const bgPopover = $('bgPopover'), bgGrid = $('bgGrid'), glassSwitch = $('glassSwitch');
+    const alphaSlider = $('alphaSlider'), alphaPctLabel = $('alphaPctLabel');
+    const saverBtn = $('saverBtn'), swipeHandle = $('swipeHandle');
+    const gridOverlay = $('gridOverlay'), gridHeader = $('gridHeader'), gridLookSwitch = $('gridLookSwitch');
+    const gridScroll = $('gridScroll'), masonryGrid = $('masonryGrid');
+    const gridTitle = $('gridTitle'), gridCount = $('gridCount'), selectModeBtn = $('selectModeBtn');
+    const closeGridBtn = $('closeGridBtn'), selectCountLabel = $('selectCountLabel');
+    const albumNameInput = $('albumNameInput'), gridEditBtn = $('gridEditBtn');
+    const saveAlbumBtn = $('saveAlbumBtn'), deleteSelectedBtn = $('deleteSelectedBtn');
+    const removeFromAlbumBtn = $('removeFromAlbumBtn'), roomOverlay = $('roomOverlay');
+    const roomViewport = $('roomViewport'), roomCamera = $('roomCamera'), roomIndicator = $('roomIndicator');
+    const roomPrevBtn = $('roomPrevBtn'), roomNextBtn = $('roomNextBtn'), roomToGridBtn = $('roomToGridBtn');
+    const roomArrangeBtn = $('roomArrangeBtn'), roomExitBtn = $('roomExitBtn');
+    const roomSizeSlider = $('roomSizeSlider'), roomXSlider = $('roomXSlider'), roomYSlider = $('roomYSlider');
+    const roomResetLayoutBtn = $('roomResetLayoutBtn'), lightbox = $('lightbox');
+    const lightboxStage = $('lightboxStage'), lightboxImg = $('lightboxImg');
+    const closeLightboxBtn = $('closeLightboxBtn'), lbDeleteBtn = $('lbDeleteBtn');
+    const lbExifBtn = $('lbExifBtn'), lbEditBtn = $('lbEditBtn'), lbShareBtn = $('lbShareBtn');
+    const exifDrawer = $('exifDrawer'), exifRows = $('exifRows'), eggBtn = $('eggBtn');
+    const lbPrevBtn = $('lbPrevBtn'), lbNextBtn = $('lbNextBtn');
+    const zoomOutBtn = $('zoomOutBtn'), zoomResetBtn = $('zoomResetBtn'), zoomInBtn = $('zoomInBtn');
+    const filmPills = $('filmPills'), filmStrengthSlider = $('filmStrengthSlider');
+    const filmStrengthLabel = $('filmStrengthLabel'), holoPills = $('holoPills');
+    const stickerPills = $('stickerPills'), stickerBorderSlider = $('stickerBorderSlider');
+    const exportStickerBtn = $('exportStickerBtn'), editCancelBtn = $('editCancelBtn'), editSaveBtn = $('editSaveBtn');
+    const screensaverOverlay = $('screensaverOverlay'), saverTime = $('saverTime');
+    const saverDate = $('saverDate'), saverMonitorImg = $('saverMonitorImg'), saverWheelWrap = $('saverWheelWrap');
+
+    const BACKGROUNDS = [
+      { id: 'midnight', name: 'Midnight', gradient: 'radial-gradient(circle at center, #1b1f33 0%, #0b0d17 100%)', orb1: 'rgba(96,165,250,0.22)', orb2: 'rgba(168,85,247,0.18)', room: { wallTop: '#232944', wallBottom: '#14182a', ceiling: '#111424', floor: '#0c0f1b', trim: 'rgba(148,163,184,0.22)', door: '#2c3456', frameBg: 'rgba(255,255,255,0.12)' } },
+      { id: 'ocean', name: 'Ocean', gradient: 'linear-gradient(135deg, #0f172a 0%, #0c4a6e 50%, #1e1b4b 100%)', orb1: 'rgba(56,189,248,0.34)', orb2: 'rgba(45,212,191,0.28)', room: { wallTop: '#135275', wallBottom: '#0b2c47', ceiling: '#0b3954', floor: '#071c2e', trim: 'rgba(125,211,252,0.26)', door: '#166087', frameBg: 'rgba(255,255,255,0.16)' } },
+      { id: 'sunset', name: 'Sunset', gradient: 'linear-gradient(135deg, #2d142c 0%, #510a32 45%, #801336 100%)', orb1: 'rgba(251,146,60,0.3)', orb2: 'rgba(244,63,94,0.28)', room: { wallTop: '#73193d', wallBottom: '#3c0c24', ceiling: '#4a0f2b', floor: '#240715', trim: 'rgba(253,186,116,0.25)', door: '#8a2248', frameBg: 'rgba(255,255,255,0.14)' } },
+      { id: 'aurora', name: 'Aurora', gradient: 'linear-gradient(135deg, #091e24 0%, #0f3d3e 52%, #162447 100%)', orb1: 'rgba(52,211,153,0.3)', orb2: 'rgba(59,130,246,0.26)', room: { wallTop: '#144b4d', wallBottom: '#0c2a33', ceiling: '#0d3638', floor: '#071a1f', trim: 'rgba(110,231,183,0.25)', door: '#195e60', frameBg: 'rgba(255,255,255,0.14)' } },
+      { id: 'velvet', name: 'Velvet', gradient: 'radial-gradient(circle at top, #3b1d2e 0%, #170e18 100%)', orb1: 'rgba(244,114,182,0.24)', orb2: 'rgba(192,132,252,0.2)', room: { wallTop: '#4e243c', wallBottom: '#26121e', ceiling: '#361829', floor: '#170b12', trim: 'rgba(249,168,212,0.22)', door: '#632f4d', frameBg: 'rgba(255,255,255,0.14)' } },
+      { id: 'emerald', name: 'Emerald', gradient: 'linear-gradient(135deg, #022c22 0%, #065f46 55%, #064e3b 100%)', orb1: 'rgba(16,185,129,0.3)', orb2: 'rgba(163,230,53,0.2)', room: { wallTop: '#065f46', wallBottom: '#022c22', ceiling: '#044e39', floor: '#011f17', trim: 'rgba(167,243,208,0.24)', door: '#047857', frameBg: 'rgba(255,255,255,0.14)' } },
+      { id: 'crimson', name: 'Crimson', gradient: 'linear-gradient(135deg, #2b090c 0%, #7f1d1d 55%, #450a0a 100%)', orb1: 'rgba(248,113,113,0.28)', orb2: 'rgba(251,146,60,0.2)', room: { wallTop: '#7f1d1d', wallBottom: '#450a0a', ceiling: '#5c1111', floor: '#260505', trim: 'rgba(254,202,202,0.24)', door: '#991b1b', frameBg: 'rgba(255,255,255,0.14)' } },
+      { id: 'amber', name: 'Amber', gradient: 'linear-gradient(135deg, #291806 0%, #78350f 55%, #451a03 100%)', orb1: 'rgba(251,191,36,0.3)', orb2: 'rgba(245,158,11,0.22)', room: { wallTop: '#78350f', wallBottom: '#451a03', ceiling: '#5c280a', floor: '#260f02', trim: 'rgba(253,230,138,0.25)', door: '#92400e', frameBg: 'rgba(255,255,255,0.15)' } },
+      { id: 'indigo', name: 'Indigo', gradient: 'linear-gradient(135deg, #1e1b4b 0%, #3730a3 52%, #312e81 100%)', orb1: 'rgba(129,140,248,0.34)', orb2: 'rgba(232,121,249,0.24)', room: { wallTop: '#3730a3', wallBottom: '#1e1b4b', ceiling: '#2d267a', floor: '#131130', trim: 'rgba(199,210,254,0.25)', door: '#4338ca', frameBg: 'rgba(255,255,255,0.16)' } },
+      { id: 'obsidian', name: 'Obsidian', gradient: 'radial-gradient(circle at top, #27272a 0%, #09090b 100%)', orb1: 'rgba(161,161,170,0.16)', orb2: 'rgba(113,113,122,0.14)', room: { wallTop: '#27272a', wallBottom: '#141417', ceiling: '#18181b', floor: '#09090b', trim: 'rgba(212,212,216,0.2)', door: '#3f3f46', frameBg: 'rgba(255,255,255,0.12)' } },
+      { id: 'sky', name: 'Sky', gradient: 'linear-gradient(135deg, #0369a1 0%, #38bdf8 55%, #0284c7 100%)', orb1: 'rgba(224,242,254,0.35)', orb2: 'rgba(125,211,252,0.3)', room: { wallTop: '#38bdf8', wallBottom: '#0369a1', ceiling: '#7dd3fc', floor: '#075985', trim: 'rgba(255,255,255,0.35)', door: '#0284c7', frameBg: 'rgba(255,255,255,0.35)' } },
+      { id: 'frost', name: 'Frost', gradient: 'linear-gradient(135deg, #dbeafe 0%, #e0e7ff 50%, #f3e8ff 100%)', orb1: 'rgba(96,165,250,0.38)', orb2: 'rgba(192,132,252,0.34)', room: { wallTop: '#eef2ff', wallBottom: '#cbd5e1', ceiling: '#f8fafc', floor: '#94a3b8', trim: 'rgba(51,65,85,0.24)', door: '#64748b', frameBg: 'rgba(255,255,255,0.85)' } }
+    ];
+
+    const FILM_SIMS = [
+      { id: 'none', name: 'Original', sub: 'No filter' },
+      { id: 'hido', name: 'Hido', sub: 'HDF' },
+      { id: 'soth', name: 'Soth', sub: 'Portra 160' },
+      { id: 'eggleston', name: 'Eggleston', sub: 'Gold 200' },
+      { id: 'mccurry', name: 'McCurry', sub: 'Kodachrome' },
+      { id: 'mosse', name: 'Mosse', sub: 'Aerochrome' },
+      { id: 'leiter', name: 'Leiter', sub: 'Ektachrome' },
+      { id: 'homma', name: 'Homma', sub: 'Fuji Ind.' },
+      { id: 'girard', name: 'Girard', sub: 'Natura 1600' },
+      { id: 'giacomelli', name: 'Giacomelli', sub: 'Ferrania P30' },
+      { id: 'maier', name: 'Maier', sub: 'Ilford HP5' }
+    ];
+
+    let allPhotos = [], albums = [], activeAlbumId = 'all', visibleList = [];
+    let scrollPos = 0, velocity = 0, snapTarget = 0, lastWheelTime = -1000, animRunning = false;
+    const activeCards = new Map();
+    let isFloating = false, floatBlend = 0, isGlassOn = true, transparencyPct = 0, gridLook = 'medium', isLowPoly = false;
+    let isSelecting = false, selectedPhotoIds = new Set();
+    let isDragging = false, startX = 0, startY = 0, lastX = 0, dragAxis = null, dragDistance = 0;
+    let gridTouchStartY = 0, gridPullOffset = 0, isPullingGrid = false, startedOnGridHeader = false, mousePullActive = false;
+    let deferredInstallPrompt = null, ignoreNextPop = false;
+    const PHOTOS_PER_ROOM = 6;
+    let currentRoomIndex = 0, roomYaw = 0, roomPitch = -2, roomVelX = 0, roomVelY = 0;
+    let roomDragging = false, roomLastX = 0, roomLastY = 0, roomDragDist = 0;
+    let isRoomArranging = false, roomLayouts = {}, selectedRoomPhotoId = null;
+    let lbIndex = 0, lbScale = 1, lbPanX = 0, lbPanY = 0, lbDragging = false;
+    let lbStartX = 0, lbStartY = 0, lbLastX = 0, lbLastY = 0, lbPinchDist = 0, lbPinchScale = 1;
+    let lbLastTap = 0, lbLastTouchEnd = 0, lbTapMoved = false, lbDeleteConfirm = false, lbSwipeMode = null;
+    let editTab = 'film', activeFilm = 'none', filmStrength = 100, activeHolo = 'none';
+    let stickerShape = 'rounded', stickerBorder = 12, previewBlobUrl = null, renderToken = 0;
+    let saverTimer = null, saverWheelAngle = 0, saverCards = [];
+
+    function kickAnim() { if (!animRunning) { animRunning = true; requestAnimationFrame(animate); } }
+
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault(); deferredInstallPrompt = e; installBtn.classList.add('show');
+    });
+    installBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt(); await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null; installBtn.classList.remove('show');
+    });
+
+    function pushHistoryState(tag) { try { history.pushState({ modal: tag }, ''); } catch {} }
+    function popHistoryIfNeeded(tag) {
+      try { if (history.state?.modal === tag) { ignoreNextPop = true; history.back(); } } catch {}
+    }
+    window.addEventListener('popstate', () => {
+      if (ignoreNextPop) { ignoreNextPop = false; return; }
+      if (screensaverOverlay.classList.contains('open')) { closeScreensaver(true); return; }
+      if (lightbox.classList.contains('editing')) { exitEditMode(); return; }
+      if (lightbox.classList.contains('open')) { closeLightbox(true); return; }
+      if (roomOverlay.classList.contains('open')) { closeRoomView(true); return; }
+      if (gridOverlay.classList.contains('open')) { closeGridView(true); return; }
+      closePopovers();
+    });
+    const DB_NAME = 'FloatGalleryDB_v2';
+    let dbPromise = null;
+    function openDB() {
+      if (dbPromise) return dbPromise;
+      dbPromise = new Promise((res, rej) => {
+        if (!('indexedDB' in window)) return rej();
+        const r = indexedDB.open(DB_NAME, 1);
+        r.onupgradeneeded = () => {
+          const db = r.result;
+          ['photos', 'albums', 'settings'].forEach((s) => {
+            if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: s === 'settings' ? 'key' : 'id' });
+          });
+        };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      }).catch(() => null);
+      return dbPromise;
+    }
+    const idbGetAll = async (s) => {
+      const db = await openDB(); if (!db) return [];
+      return new Promise((r) => { const q = db.transaction(s,'readonly').objectStore(s).getAll(); q.onsuccess = () => r(q.result||[]); q.onerror = () => r([]); });
+    };
+    const idbPut = async (s, v) => {
+      const db = await openDB(); if (!db) return;
+      return new Promise((r) => { const tx = db.transaction(s,'readwrite'); tx.objectStore(s).put(v); tx.oncomplete = r; tx.onerror = r; });
+    };
+    const idbDelete = async (s, k) => {
+      const db = await openDB(); if (!db) return;
+      return new Promise((r) => { const tx = db.transaction(s,'readwrite'); tx.objectStore(s).delete(k); tx.oncomplete = r; tx.onerror = r; });
+    };
+    const idbGetSetting = async (k) => {
+      const db = await openDB(); if (!db) return null;
+      return new Promise((r) => { const q = db.transaction('settings','readonly').objectStore('settings').get(k); q.onsuccess = () => r(q.result ? q.result.value : null); q.onerror = () => r(null); });
+    };
+
+    async function parseExifFromFile(file) {
+      const info = { size: `${(file.size / 1048576).toFixed(2)} MB`, date: file.lastModified ? new Date(file.lastModified).toLocaleDateString() : '' };
+      try {
+        const buf = await file.slice(0, 131072).arrayBuffer(), v = new DataView(buf);
+        if (v.getUint16(0) !== 0xFFD8) return info;
+        let off = 2;
+        while (off < v.byteLength - 4) {
+          const m = v.getUint16(off);
+          if (m === 0xFFE1 && v.getUint32(off + 4) === 0x45786966) {
+            const tiff = off + 10, le = v.getUint16(tiff) === 0x4949;
+            const u16 = (p) => v.getUint16(p, le), u32 = (p) => v.getUint32(p, le);
+            const str = (p, l) => {
+              let s = '';
+              for (let i = 0; i < l - 1 && p + i < v.byteLength; i++) { const c = v.getUint8(p + i); if (!c) break; s += String.fromCharCode(c); }
+              return s.trim();
+            };
+            const rat = (p) => { const n = u32(p), d = u32(p + 4); return d ? n / d : 0; };
+            const readIFD = (io) => {
+              const cnt = u16(io), map = {};
+              for (let i = 0; i < cnt; i++) {
+                const e = io + 2 + i * 12; if (e + 12 > v.byteLength) break;
+                const tag = u16(e), type = u16(e + 2), c = u32(e + 4);
+                const vo = (type === 2 && c > 4) || type === 5 ? tiff + u32(e + 8) : e + 8;
+                if (tag === 0x010F) map.make = str(vo, c); if (tag === 0x0110) map.model = str(vo, c);
+                if (tag === 0x8769) map.exifPtr = tiff + u32(e + 8);
+                if (tag === 0x829A) map.exp = rat(vo); if (tag === 0x829D) map.f = rat(vo);
+                if (tag === 0x8827) map.iso = u16(e + 8); if (tag === 0x9003) map.date = str(vo, c);
+                if (tag === 0x920A) map.focal = rat(vo); if (tag === 0xA434) map.lens = str(vo, c);
+              }
+              return map;
+            };
+            const ifd0 = readIFD(tiff + u32(tiff + 4)), ex = ifd0.exifPtr ? readIFD(ifd0.exifPtr) : {};
+            if (ifd0.make) info.make = ifd0.make; if (ifd0.model) info.model = ifd0.model;
+            if (ex.lens) info.lens = ex.lens; if (ex.f) info.aperture = `f/${ex.f.toFixed(1).replace(/\.0$/, '')}`;
+            if (ex.exp) info.shutter = ex.exp < 1 ? `1/${Math.round(1 / ex.exp)}s` : `${ex.exp.toFixed(1)}s`;
+            if (ex.iso) info.iso = `ISO ${ex.iso}`; if (ex.focal) info.focal = `${Math.round(ex.focal)}mm`;
+            if (ex.date) info.date = ex.date.slice(0, 16);
+            break;
+          }
+          if ((m & 0xFF00) !== 0xFF00) break;
+          off += 2 + v.getUint16(off + 2);
+        }
+      } catch {}
+      return info;
+    }
+
+    async function compressPhotoForStorage(file, maxDim = 1400, quality = 0.86) {
+      if ('createImageBitmap' in window) {
+        try {
+          const pr = await createImageBitmap(file), w0 = pr.width, h0 = pr.height, a = w0 / h0; pr.close();
+          const w = a >= 1 ? Math.min(maxDim, w0) : Math.round(Math.min(maxDim, h0) * a);
+          const h = a >= 1 ? Math.round(w / a) : Math.min(maxDim, h0);
+          const bmp = await createImageBitmap(file, { resizeWidth: Math.max(1, w), resizeHeight: Math.max(1, h), resizeQuality: 'high' });
+          const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+          c.getContext('2d').drawImage(bmp, 0, 0); bmp.close();
+          return { blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', quality)), res: `${w0}×${h0}` };
+        } catch {}
+      }
+      return new Promise((res, rej) => {
+        const t = URL.createObjectURL(file), im = new Image();
+        im.onload = () => {
+          URL.revokeObjectURL(t);
+          const w0 = im.naturalWidth, h0 = im.naturalHeight, a = (w0 && h0) ? w0 / h0 : 1;
+          const w = a >= 1 ? Math.min(maxDim, w0) : Math.round(Math.min(maxDim, h0) * a);
+          const h = a >= 1 ? Math.round(w / a) : Math.min(maxDim, h0);
+          const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h);
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          c.toBlob((blob) => res({ blob, res: `${w0}×${h0}` }), 'image/jpeg', quality);
+        };
+        im.onerror = () => { URL.revokeObjectURL(t); rej(); }; im.src = t;
+      });
+    }
+
+    function ensureLowPolyUrl(photo) {
+      if (photo.polyUrl) return Promise.resolve(photo.polyUrl);
+      return new Promise((res) => {
+        const im = new Image();
+        im.onload = () => {
+          const c = document.createElement('canvas'); c.width = 28; c.height = 28;
+          const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false; ctx.drawImage(im, 0, 0, 28, 28);
+          photo.polyUrl = c.toDataURL('image/png'); res(photo.polyUrl);
+        };
+        im.onerror = () => res(photo.url); im.src = photo.url;
+      });
+    }
+
+    function buildSamples() {
+      const scenes = [[880,620,200,145],[620,880,25,130],[800,800,275,150],[960,600,185,115],[640,860,330,140],[860,640,215,135],[680,900,160,125],[920,660,240,145]];
+      return scenes.map(([w, h, skyHue, greenHue], i) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const ctx = c.getContext('2d'), sky = ctx.createLinearGradient(0, 0, 0, h * 0.65);
+        sky.addColorStop(0, `hsl(${skyHue},75%,38%)`); sky.addColorStop(1, `hsl(${(skyHue+28)%360},85%,68%)`);
+        ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+        const sx = w * (0.28 + (i % 3) * 0.22), sy = h * 0.28;
+        const sunG = ctx.createRadialGradient(sx, sy, 4, sx, sy, Math.min(w, h) * 0.22);
+        sunG.addColorStop(0, '#fffbeb'); sunG.addColorStop(0.25, 'rgba(253,224,71,0.75)'); sunG.addColorStop(1, 'transparent');
+        ctx.fillStyle = sunG; ctx.beginPath(); ctx.arc(sx, sy, Math.min(w, h) * 0.22, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `hsl(${(skyHue+20)%360},45%,24%)`;
+        ctx.beginPath(); ctx.moveTo(0, h*0.62); ctx.lineTo(w*0.35, h*0.42); ctx.lineTo(w*0.7, h*0.56); ctx.lineTo(w, h*0.46); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = `hsl(${greenHue},62%,34%)`;
+        ctx.beginPath(); ctx.moveTo(0, h*0.68); ctx.quadraticCurveTo(w*0.5, h*0.54, w, h*0.72); ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.font = '600 28px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillText(`Scene ${i+1}`, w*0.5, h-32);
+        const url = c.toDataURL();
+        return { id: `sample-${i}`, name: `Scene ${i+1}`, url, origUrl: url, filter: 'none', strength: 100, holo: 'none', exif: { make: 'Float', model: 'Preview Cam', lens: '35mm', focal: '35mm', aperture: 'f/2.0', shutter: '1/250s', iso: 'ISO 160', res: `${w}×${h}`, date: '2026:12:25' }, isSample: true };
+      });
+    }
+
+    function getVisiblePhotos() { if (activeAlbumId === 'all') return allPhotos; const a = albums.find((x) => x.id === activeAlbumId); if (!a) return allPhotos; const s = new Set(a.photoIds); return allPhotos.filter((p) => s.has(p.id)); }
+    function sizeCardSquare(card) { const s = Math.round(Math.min(window.innerWidth * 0.70, (window.innerHeight - 150) * 0.72, 480)); card.style.width = `${s}px`; card.style.height = `${s}px`; }
+    window.addEventListener('resize', () => { activeCards.forEach((c) => sizeCardSquare(c.el)); updateRoomCamera(); kickAnim(); });
+    function applyHoloClasses(el, holo) { el.classList.remove('has-holo', 'holo-prism', 'holo-cyan', 'holo-gold'); if (holo && holo !== 'none') el.classList.add('has-holo', `holo-${holo}`); }
+
+    function createCardForSlot(photo, index) {
+      const card = document.createElement('div'); card.className = 'card'; sizeCardSquare(card); applyHoloClasses(card, photo.holo);
+      const img = document.createElement('img'); if (photo.isSticker) img.classList.add('is-sticker');
+      if (isLowPoly) ensureLowPolyUrl(photo).then((u) => { if (card.isConnected) img.src = u; }); else img.src = photo.url;
+      const holo = document.createElement('div'); holo.className = 'holo-overlay';
+      card.appendChild(img); card.appendChild(holo);
+      card.addEventListener('click', () => { if (dragDistance < 8) openLightbox(index); });
+      stage.appendChild(card);
+      return { el: card, img, photo };
+    }
+
+    function renderStage(reset = true) {
+      visibleList = getVisiblePhotos(); activeCards.forEach((c) => c.el.remove()); activeCards.clear();
+      if (reset) { scrollPos = 0; velocity = 0; snapTarget = 0; }
+      else if (visibleList.length) { scrollPos = Math.max(0, Math.min(visibleList.length - 1, Math.round(scrollPos))); snapTarget = scrollPos; velocity = 0; }
+      const aa = albums.find((a) => a.id === activeAlbumId); albumBtnLabel.textContent = aa ? aa.name : 'All';
+      if (gridOverlay.classList.contains('open')) renderGrid(); renderAlbumList(); kickAnim();
+    }
+
+    async function ingestSelectedFiles(files) {
+      const valid = Array.from(files).filter((f) => f.type.startsWith('image/')); if (!valid.length) return;
+      valid.sort((a, b) => (b.lastModified || 0) - (a.lastModified || 0));
+      allPhotos = allPhotos.filter((p) => !p.isSample);
+      const added = [];
+      for (let i = 0; i < valid.length; i++) {
+        const file = valid[i], id = `photo-${Date.now()}-${i}-${Math.random().toString(36).slice(2,7)}`;
+        try {
+          const [exif, comp] = await Promise.all([parseExifFromFile(file), compressPhotoForStorage(file, 1400, 0.86)]);
+          exif.res = comp.res; const url = URL.createObjectURL(comp.blob), ts = file.lastModified || Date.now();
+          await idbPut('photos', { id, name: file.name, blob: comp.blob, origBlob: comp.blob, filter: 'none', strength: 100, holo: 'none', exif, createdAt: ts });
+          added.push({ id, name: file.name, url, origUrl: url, filter: 'none', strength: 100, holo: 'none', exif, ts });
+        } catch {}
+      }
+      if (added.length) { allPhotos = [...added, ...allPhotos]; renderStage(true); }
+    }
+    fileInput.addEventListener('change', (e) => { ingestSelectedFiles(e.target.files); fileInput.value = ''; });
+    cameraCaptureInput.addEventListener('change', (e) => { ingestSelectedFiles(e.target.files); cameraCaptureInput.value = ''; });
+    logoBtn.addEventListener('click', () => { scrollPos = 0; snapTarget = 0; velocity = 0; kickAnim(); });
+
+    async function deletePhotosByIds(idsSet) {
+      allPhotos = allPhotos.filter((p) => {
+        if (idsSet.has(p.id)) {
+          if (p.url?.startsWith('blob:')) URL.revokeObjectURL(p.url);
+          if (p.origUrl && p.origUrl !== p.url && p.origUrl.startsWith('blob:')) URL.revokeObjectURL(p.origUrl);
+          if (!p.isSample) idbDelete('photos', p.id);
+          return false;
+        }
+        return true;
+      });
+      for (const a of albums) { const n = a.photoIds.length; a.photoIds = a.photoIds.filter((id) => !idsSet.has(id)); if (a.photoIds.length !== n) await idbPut('albums', a); }
+      if (!allPhotos.length) allPhotos = buildSamples();
+        }
+    FILM_SIMS.forEach((f) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'film-pill'; b.dataset.film = f.id;
+      b.innerHTML = `${f.name}<small>${f.sub}</small>`;
+      filmPills.appendChild(b);
+    });
+
+    async function renderFilmFilter(srcUrl, filmId, strengthPct, maxDim = 900) {
+      const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = srcUrl; });
+      const a = img.naturalWidth / Math.max(1, img.naturalHeight);
+      const w = a >= 1 ? Math.min(maxDim, img.naturalWidth) : Math.round(Math.min(maxDim, img.naturalHeight) * a);
+      const h = a >= 1 ? Math.round(w / a) : Math.min(maxDim, img.naturalHeight);
+      const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h);
+      const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, c.width, c.height);
+      const s = Math.max(0, Math.min(1, strengthPct / 100));
+
+      if (filmId !== 'none' && s > 0.001) {
+        let bloom = null;
+        if (filmId === 'hido') {
+          const bc = document.createElement('canvas'); bc.width = Math.max(1, c.width >> 2); bc.height = Math.max(1, c.height >> 2);
+          const bctx = bc.getContext('2d'); bctx.filter = 'blur(6px) brightness(1.15)'; bctx.drawImage(c, 0, 0, bc.width, bc.height);
+          const sc = document.createElement('canvas'); sc.width = c.width; sc.height = c.height;
+          sc.getContext('2d').drawImage(bc, 0, 0, c.width, c.height);
+          bloom = sc.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        }
+        const idata = ctx.getImageData(0, 0, c.width, c.height), d = idata.data;
+        const gAmt = filmId === 'girard' ? 13 : (filmId === 'maier' || filmId === 'giacomelli' ? 9 : 4);
+        const sat = (r, g, b, k) => { const m = (r + g + b) / 3; return [m + (r - m) * k, m + (g - m) * k, m + (b - m) * k]; };
+
+        for (let i = 0; i < d.length; i += 4) {
+          const r0 = d[i], g0 = d[i+1], b0 = d[i+2]; let r = r0, g = g0, b = b0;
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255, gr = (Math.random() - 0.5) * 2 * gAmt;
+          if (filmId === 'hido') {
+            const hi = Math.max(0, (lum - 0.55) * 2.2);
+            r = r * 0.96 + bloom[i] * 0.36 * (0.4 + hi) + 4; g = g * 0.96 + bloom[i+1] * 0.33 * (0.4 + hi) + 3; b = b * 0.98 + bloom[i+2] * 0.30 * (0.4 + hi) + 8;
+          } else if (filmId === 'soth') {
+            r = r * 0.96 + 11 + lum * 4; g = g * 0.97 + 8 + lum * 2; b = b * 0.93 + 9; [r, g, b] = sat(r, g, b, 1.06);
+          } else if (filmId === 'eggleston') {
+            r = r * 1.08 + 10 + lum * 6; g = g * 1.03 + 4; b = b * 0.85 + 6 - lum * 8; [r, g, b] = sat(r, g, b, 1.18);
+          } else if (filmId === 'mccurry') {
+            const cv = (v) => { const x = v / 255; return (x < 0.5 ? 2 * x * x * 1.15 + x * 0.42 : 1 - 2 * (1 - x) * (1 - x) * 1.15 - (1 - x) * 0.42) * 255; };
+            r = cv(r) * 1.06; g = cv(g) * 0.99; b = cv(b) * 0.93; [r, g, b] = sat(r, g, b, 1.24);
+          } else if (filmId === 'mosse') {
+            const gd = Math.max(0, g - Math.max(r, b) * 0.92);
+            [r, g, b] = sat(r * 1.08 + gd * 1.75, g * 0.62 - gd * 0.45 + b * 0.14, b * 1.06 + gd * 0.85, 1.28);
+          } else if (filmId === 'leiter') {
+            r = r * 0.93 + lum * 8; g = g * 1.01 + (1 - lum) * 6; b = b * 1.10 + (1 - lum) * 14; [r, g, b] = sat(r, g, b, 1.22);
+          } else if (filmId === 'homma') {
+            const sh = 1 - lum; r = r * 0.96 + sh * 2; g = g * 1.03 + sh * 12; b = b * 1.01 + sh * 8; [r, g, b] = sat(r, g, b, 0.94);
+          } else if (filmId === 'girard') {
+            const sh = 1 - lum; r = (r * 0.98 + lum * 16) * 0.92 + 12; g = (g * 1.03 + sh * 14) * 0.94 + 10; b = (b * 1.04 + sh * 18 - lum * 8) * 0.94 + 12;
+          } else if (filmId === 'giacomelli') {
+            const l = Math.max(0, Math.min(1, ((0.33 * r + 0.57 * g + 0.10 * b) / 255 - 0.48) * 1.55 + 0.5)); r = g = b = l * 250 + 2;
+          } else if (filmId === 'maier') {
+            const l = Math.max(0, Math.min(1, ((0.30 * r + 0.58 * g + 0.12 * b) / 255 - 0.5) * 1.18 + 0.5)); r = g = b = l * 234 + 12;
+          }
+          d[i] = Math.max(0, Math.min(255, r0 + (r + gr - r0) * s));
+          d[i+1] = Math.max(0, Math.min(255, g0 + (g + gr - g0) * s));
+          d[i+2] = Math.max(0, Math.min(255, b0 + (b + gr - b0) * s));
+        }
+        ctx.putImageData(idata, 0, 0);
+      }
+      return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.9));
+    }
+
+    async function renderStickerBlob(srcUrl, shape, borderPx, maxDim = 900) {
+      const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = srcUrl; });
+      const size = Math.min(maxDim, Math.max(480, Math.min(img.naturalWidth, img.naturalHeight)));
+      const c = document.createElement('canvas'); c.width = size; c.height = size;
+      const ctx = c.getContext('2d'), pad = Math.round(borderPx * (size / 420)) + 8, inner = size - pad * 2;
+      const pathShape = (ct, p, sz) => {
+        const cx = size / 2, cy = size / 2, r = sz / 2; ct.beginPath();
+        if (shape === 'circle') ct.arc(cx, cy, r, 0, Math.PI * 2);
+        else if (shape === 'rounded') ct.roundRect(p, p, sz, sz, sz * 0.18);
+        else if (shape === 'star') {
+          for (let i = 0; i < 10; i++) {
+            const rad = i % 2 === 0 ? r : r * 0.48, a = (Math.PI / 5) * i - Math.PI / 2;
+            i ? ct.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad) : ct.moveTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+          }
+          ct.closePath();
+        } else if (shape === 'heart') {
+          const ty = cy - r * 0.35; ct.moveTo(cx, cy + r * 0.85);
+          ct.bezierCurveTo(cx - r * 1.25, cy + r * 0.15, cx - r * 0.95, ty - r * 0.6, cx, ty + r * 0.18);
+          ct.bezierCurveTo(cx + r * 0.95, ty - r * 0.6, cx + r * 1.25, cy + r * 0.15, cx, cy + r * 0.85);
+          ct.closePath();
+        }
+      };
+      const drawCover = (ct) => {
+        const sc = Math.max(inner / img.naturalWidth, inner / img.naturalHeight), dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+        ct.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+      };
+
+      if (shape === 'cutout') {
+        const tmp = document.createElement('canvas'); tmp.width = size; tmp.height = size;
+        const tctx = tmp.getContext('2d'); drawCover(tctx);
+        const idata = tctx.getImageData(0, 0, size, size), px = idata.data;
+        const sp = (x, y) => { const k = (y * size + x) * 4; return [px[k], px[k+1], px[k+2]]; };
+        const cs = [sp(4,4), sp(size-5,4), sp(4,size-5), sp(size-5,size-5)];
+        const bR = cs.reduce((a,b) => a+b[0],0)/4, bG = cs.reduce((a,b) => a+b[1],0)/4, bB = cs.reduce((a,b) => a+b[2],0)/4;
+        for (let i = 0; i < px.length; i += 4) {
+          const dist = Math.hypot(px[i] - bR, px[i+1] - bG, px[i+2] - bB);
+          if (dist < 48) px[i+3] = 0; else if (dist < 76) px[i+3] = Math.round(((dist - 48) / 28) * 255);
+        }
+        tctx.putImageData(idata, 0, 0);
+        if (borderPx > 0) {
+          const wm = document.createElement('canvas'); wm.width = size; wm.height = size;
+          const wc = wm.getContext('2d'); wc.drawImage(tmp, 0, 0); wc.globalCompositeOperation = 'source-in'; wc.fillStyle = '#fff'; wc.fillRect(0, 0, size, size);
+          const bo = Math.max(3, Math.round(borderPx * 0.75));
+          for (let a = 0; a < 12; a++) { const ang = (a / 12) * Math.PI * 2; ctx.drawImage(wm, Math.cos(ang) * bo, Math.sin(ang) * bo); }
+        }
+        ctx.drawImage(tmp, 0, 0);
+      } else {
+        if (borderPx > 0) { ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 5; pathShape(ctx, pad - borderPx, inner + borderPx * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore(); }
+        ctx.save(); pathShape(ctx, pad, inner); ctx.clip(); drawCover(ctx); ctx.restore();
+      }
+      return new Promise((r) => c.toBlob(r, 'image/png'));
+    }
+
+    document.querySelectorAll('.edit-tabs button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        editTab = btn.dataset.tab;
+        document.querySelectorAll('.edit-tabs button').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.edit-tab-pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${editTab}`));
+        refreshEditPreview();
+      });
+    });
+
+    function updateEditControlsUI() {
+      filmPills.querySelectorAll('.film-pill').forEach((b) => b.classList.toggle('active', b.dataset.film === activeFilm));
+      filmStrengthSlider.value = filmStrength; filmStrengthLabel.textContent = `${filmStrength}%`;
+      holoPills.querySelectorAll('.film-pill').forEach((b) => b.classList.toggle('active', b.dataset.holo === activeHolo));
+      stickerPills.querySelectorAll('.film-pill').forEach((b) => b.classList.toggle('active', b.dataset.shape === stickerShape));
+      stickerBorderSlider.value = stickerBorder;
+    }
+
+    async function refreshEditPreview() {
+      const photo = visibleList[lbIndex]; if (!photo) return;
+      const token = ++renderToken, src = photo.origUrl || photo.url;
+      applyHoloClasses(lightboxStage, activeHolo);
+      if (editTab === 'sticker') {
+        const blob = await renderStickerBlob(src, stickerShape, stickerBorder, 680);
+        if (token !== renderToken || !lightbox.classList.contains('editing')) return;
+        if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
+        previewBlobUrl = URL.createObjectURL(blob); lightboxImg.src = previewBlobUrl; return;
+      }
+      if (activeFilm === 'none' || filmStrength === 0) {
+        if (previewBlobUrl) { URL.revokeObjectURL(previewBlobUrl); previewBlobUrl = null; }
+        lightboxImg.src = src; return;
+      }
+      const blob = await renderFilmFilter(src, activeFilm, filmStrength, 860);
+      if (token !== renderToken || !lightbox.classList.contains('editing')) return;
+      if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
+      previewBlobUrl = URL.createObjectURL(blob); lightboxImg.src = previewBlobUrl;
+    }
+
+    function enterEditMode() {
+      const photo = visibleList[lbIndex]; if (!photo) return;
+      closeExifDrawer(); setLightboxZoom(1);
+      activeFilm = photo.filter || 'none'; filmStrength = photo.strength ?? 100; activeHolo = photo.holo || 'none'; editTab = 'film';
+      document.querySelectorAll('.edit-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'film'));
+      document.querySelectorAll('.edit-tab-pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-film'));
+      updateEditControlsUI(); lightbox.classList.add('editing'); refreshEditPreview();
+    }
+    function exitEditMode() {
+      renderToken++; lightbox.classList.remove('editing');
+      if (previewBlobUrl) { URL.revokeObjectURL(previewBlobUrl); previewBlobUrl = null; }
+      const p = visibleList[lbIndex]; if (p) { lightboxImg.src = p.url; applyHoloClasses(lightboxStage, p.holo); }
+    }
+
+    lbEditBtn.addEventListener('click', (e) => { e.stopPropagation(); enterEditMode(); });
+    editCancelBtn.addEventListener('click', exitEditMode);
+    filmPills.addEventListener('click', (e) => { const b = e.target.closest('.film-pill'); if (!b) return; activeFilm = b.dataset.film; updateEditControlsUI(); refreshEditPreview(); });
+    filmStrengthSlider.addEventListener('input', (e) => { filmStrength = Number(e.target.value); filmStrengthLabel.textContent = `${filmStrength}%`; refreshEditPreview(); });
+    holoPills.addEventListener('click', (e) => { const b = e.target.closest('.film-pill'); if (!b) return; activeHolo = b.dataset.holo; updateEditControlsUI(); applyHoloClasses(lightboxStage, activeHolo); });
+    stickerPills.addEventListener('click', (e) => { const b = e.target.closest('.film-pill'); if (!b) return; stickerShape = b.dataset.shape; updateEditControlsUI(); refreshEditPreview(); });
+    stickerBorderSlider.addEventListener('input', (e) => { stickerBorder = Number(e.target.value); refreshEditPreview(); });
+
+    exportStickerBtn.addEventListener('click', async () => {
+      const photo = visibleList[lbIndex]; if (!photo) return;
+      const blob = await renderStickerBlob(photo.origUrl || photo.url, stickerShape, stickerBorder, 900);
+      const fn = `${(photo.name || 'sticker').replace(/\.[^.]+$/, '')}-sticker.png`, file = new File([blob], fn, { type: 'image/png' });
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Float Gallery Sticker' }); return; } } catch (err) { if (err?.name === 'AbortError') return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    });
+
+    editSaveBtn.addEventListener('click', async () => {
+      const photo = visibleList[lbIndex]; if (!photo) return;
+      const src = photo.origUrl || photo.url;
+      if (editTab === 'sticker') {
+        const sb = await renderStickerBlob(src, stickerShape, stickerBorder, 900);
+        const su = URL.createObjectURL(sb), sid = `sticker-${Date.now()}`, sn = `${(photo.name || 'Photo').replace(/\.[^.]+$/, '')} Sticker`;
+        await idbPut('photos', { id: sid, name: sn, blob: sb, origBlob: sb, filter: 'none', strength: 100, holo: activeHolo, isSticker: true, exif: { model: 'Sticker Maker', res: '900×900' }, createdAt: Date.now() });
+        allPhotos.unshift({ id: sid, name: sn, url: su, origUrl: su, filter: 'none', strength: 100, holo: activeHolo, isSticker: true, exif: { model: 'Sticker Maker', res: '900×900' }, ts: Date.now() });
+        exitEditMode(); renderStage(true); showLightboxIndex(0); return;
+      }
+      const fb = await renderFilmFilter(src, activeFilm, filmStrength, 1400), nu = URL.createObjectURL(fb);
+      if (photo.url && photo.url !== photo.origUrl && photo.url.startsWith('blob:')) URL.revokeObjectURL(photo.url);
+      photo.url = nu; photo.polyUrl = null; photo.filter = activeFilm; photo.strength = filmStrength; photo.holo = activeHolo;
+      if (!photo.isSample) {
+        const ex = (await idbGetAll('photos')).find((r) => r.id === photo.id);
+        await idbPut('photos', { id: photo.id, name: photo.name, blob: fb, origBlob: ex?.origBlob || ex?.blob || fb, filter: activeFilm, strength: filmStrength, holo: activeHolo, exif: photo.exif, createdAt: photo.ts || Date.now() });
+      }
+      exitEditMode(); renderStage(false); showLightboxIndex(lbIndex);
+    });
+    function openExifDrawer() {
+      const p = visibleList[lbIndex]; if (!p) return;
+      const ex = p.exif || {}, fObj = FILM_SIMS.find((f) => f.id === (p.filter || 'none'));
+      const rows = [
+        ['Camera', [ex.make, ex.model].filter(Boolean).join(' ') || '—'],
+        ['Lens', ex.lens || ex.focal || '—'],
+        ['Exposure', [ex.aperture, ex.shutter, ex.iso].filter(Boolean).join(' · ') || '—'],
+        ['Resolution', ex.res || (lightboxImg.naturalWidth ? `${lightboxImg.naturalWidth}×${lightboxImg.naturalHeight}` : '—')],
+        ['Date', ex.date || '—'],
+        ['Look', fObj && fObj.id !== 'none' ? `${fObj.name} (${fObj.sub})` : (p.holo && p.holo !== 'none' ? `Holo · ${p.holo}` : 'Original')]
+      ];
+      exifRows.innerHTML = rows.map(([k, v]) => `<div class="exif-cell"><span>${k}</span><strong>${v}</strong></div>`).join('');
+      eggBtn.classList.toggle('unlocked', isLowPoly); exifDrawer.classList.add('open');
+    }
+    function closeExifDrawer() { exifDrawer.classList.remove('open'); }
+    lbExifBtn.addEventListener('click', (e) => { e.stopPropagation(); exifDrawer.classList.contains('open') ? closeExifDrawer() : openExifDrawer(); });
+    eggBtn.addEventListener('click', (e) => {
+      e.stopPropagation(); isLowPoly = !isLowPoly; document.body.classList.toggle('low-poly', isLowPoly);
+      eggBtn.classList.toggle('unlocked', isLowPoly); idbPut('settings', { key: 'isLowPoly', value: isLowPoly }); renderStage(false);
+    });
+
+    function updateHoloAngles(nx, ny) {
+      document.documentElement.style.setProperty('--holo-x', `${Math.round(nx * 100)}%`);
+      document.documentElement.style.setProperty('--holo-y', `${Math.round(ny * 100)}%`);
+      document.documentElement.style.setProperty('--holo-angle', `${Math.round(90 + (nx - 0.5) * 90 + (ny - 0.5) * 45)}deg`);
+    }
+    window.addEventListener('pointermove', (e) => updateHoloAngles(e.clientX / Math.max(1, window.innerWidth), e.clientY / Math.max(1, window.innerHeight)), { passive: true });
+    window.addEventListener('deviceorientation', (e) => { if (e.gamma !== null && e.beta !== null) updateHoloAngles(Math.max(0, Math.min(1, (e.gamma + 45) / 90)), Math.max(0, Math.min(1, (e.beta + 20) / 90))); }, { passive: true });
+
+    lbShareBtn.addEventListener('click', async (e) => {
+      e.stopPropagation(); const p = visibleList[lbIndex]; if (!p) return;
+      try {
+        const blob = await (await fetch(p.url)).blob(), ext = blob.type === 'image/png' ? 'png' : 'jpg';
+        const fn = (p.name || 'float-gallery').replace(/\.[^.]+$/, '') + `.${ext}`, file = new File([blob], fn, { type: blob.type || 'image/jpeg' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Float Gallery' }); return; }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fn; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      } catch (err) { if (err?.name !== 'AbortError') console.warn(err); }
+    });
+
+    function applyBackground(bgId) {
+      const bg = BACKGROUNDS.find((b) => b.id === bgId) || BACKGROUNDS[0], r = document.documentElement.style;
+      r.setProperty('--bg-gradient', bg.gradient); r.setProperty('--orb-1', bg.orb1); r.setProperty('--orb-2', bg.orb2);
+      r.setProperty('--room-wall-top', bg.room.wallTop); r.setProperty('--room-wall-bottom', bg.room.wallBottom);
+      r.setProperty('--room-ceiling', bg.room.ceiling); r.setProperty('--room-floor', bg.room.floor);
+      r.setProperty('--room-trim', bg.room.trim); r.setProperty('--room-door', bg.room.door); r.setProperty('--room-frame-bg', bg.room.frameBg);
+      bgGrid.querySelectorAll('.bg-swatch').forEach((el) => el.classList.toggle('active', el.dataset.id === bg.id));
+      idbPut('settings', { key: 'activeBgId', value: bg.id });
+    }
+    function applyGlass(on) { isGlassOn = on; document.body.classList.toggle('glass-on', on); glassSwitch.classList.toggle('on', on); idbPut('settings', { key: 'isGlassOn', value: on }); }
+    function applyTransparency(pct) { transparencyPct = Math.max(0, Math.min(85, Number(pct))); alphaSlider.value = transparencyPct; alphaPctLabel.textContent = `${transparencyPct}%`; idbPut('settings', { key: 'transparencyPct', value: transparencyPct }); kickAnim(); }
+    BACKGROUNDS.forEach((bg) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'bg-swatch'; b.dataset.id = bg.id; b.style.background = bg.gradient; b.innerHTML = `<span>${bg.name}</span>`; b.addEventListener('click', () => applyBackground(bg.id)); bgGrid.appendChild(b); });
+    glassSwitch.addEventListener('click', () => applyGlass(!isGlassOn));
+    alphaSlider.addEventListener('input', (e) => applyTransparency(e.target.value));
+
+    function closePopovers() { albumsPopover.classList.remove('open'); bgPopover.classList.remove('open'); }
+    albumsBtn.addEventListener('click', (e) => { e.stopPropagation(); const o = !albumsPopover.classList.contains('open'); closePopovers(); if (o) albumsPopover.classList.add('open'); });
+    bgBtn.addEventListener('click', (e) => { e.stopPropagation(); const o = !bgPopover.classList.contains('open'); closePopovers(); if (o) bgPopover.classList.add('open'); });
+    document.addEventListener('pointerdown', (e) => { if (!albumsPopover.contains(e.target) && !albumsBtn.contains(e.target) && !bgPopover.contains(e.target) && !bgBtn.contains(e.target)) closePopovers(); });
+
+    function renderAlbumList() {
+      albumList.innerHTML = '';
+      const ar = document.createElement('div'); ar.className = `album-item ${activeAlbumId === 'all' ? 'active' : ''}`;
+      ar.innerHTML = `<span>All Photos</span><span style="opacity:0.6;font-size:12px;">${allPhotos.length}</span>`;
+      ar.addEventListener('click', () => { activeAlbumId = 'all'; closePopovers(); renderStage(true); }); albumList.appendChild(ar);
+      albums.forEach((al) => {
+        const cnt = al.photoIds.filter((id) => allPhotos.some((p) => p.id === id)).length;
+        const row = document.createElement('div'); row.className = `album-item ${activeAlbumId === al.id ? 'active' : ''}`;
+        row.innerHTML = `<span>${al.name}</span><span style="display:flex;gap:8px;align-items:center;opacity:0.6;font-size:12px;"><span>${cnt}</span><button class="album-del" type="button">×</button></span>`;
+        row.addEventListener('click', (e) => {
+          if (e.target.classList.contains('album-del')) { e.stopPropagation(); albums = albums.filter((a) => a.id !== al.id); idbDelete('albums', al.id); if (activeAlbumId === al.id) activeAlbumId = 'all'; renderStage(true); return; }
+          activeAlbumId = al.id; closePopovers(); renderStage(true);
+        });
+        albumList.appendChild(row);
+      });
+    }
+    newAlbumFromMenu.addEventListener('click', () => { closePopovers(); activeAlbumId = 'all'; renderStage(true); openGridView(true); });
+
+    function applyGridLook(look, openRoom = false) {
+      gridLook = ['small', 'medium', 'wall', 'big'].includes(look) ? look : 'medium';
+      masonryGrid.className = `masonry look-${gridLook === 'wall' ? 'medium' : gridLook}`;
+      gridLookSwitch.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.look === gridLook));
+      idbPut('settings', { key: 'gridLook', value: gridLook });
+      if (openRoom && gridLook === 'wall') { closeGridView(); openRoomView(0); }
+    }
+    gridLookSwitch.addEventListener('click', (e) => { const b = e.target.closest('button[data-look]'); if (b) applyGridLook(b.dataset.look, true); });
+
+    function updateGridSelectUI() { selectCountLabel.textContent = `${selectedPhotoIds.size} selected`; gridEditBtn.style.display = selectedPhotoIds.size === 1 ? 'inline-flex' : 'none'; }
+    function renderGrid() {
+      const list = getVisiblePhotos(), aa = albums.find((a) => a.id === activeAlbumId);
+      gridTitle.textContent = aa ? aa.name : 'All Photos'; gridCount.textContent = `${list.length}`;
+      removeFromAlbumBtn.style.display = aa ? 'inline-flex' : 'none'; masonryGrid.innerHTML = '';
+      const frag = document.createDocumentFragment();
+      list.forEach((p, idx) => {
+        const it = document.createElement('div'); it.className = `grid-item ${selectedPhotoIds.has(p.id) ? 'selected' : ''}`;
+        it.innerHTML = `<img src="${p.url}" alt="${p.name}" loading="lazy" /><div class="grid-check">✓</div>`;
+        it.addEventListener('click', () => {
+          if (isSelecting) { selectedPhotoIds.has(p.id) ? selectedPhotoIds.delete(p.id) : selectedPhotoIds.add(p.id); it.classList.toggle('selected', selectedPhotoIds.has(p.id)); updateGridSelectUI(); }
+          else { activeCards.forEach((c) => c.el.remove()); activeCards.clear(); scrollPos = idx; snapTarget = idx; velocity = 0; closeGridView(); kickAnim(); }
+        });
+        frag.appendChild(it);
+      });
+      masonryGrid.appendChild(frag); updateGridSelectUI();
+    }
+    function setSelectMode(on) { isSelecting = on; gridOverlay.classList.toggle('selecting', on); selectModeBtn.textContent = on ? 'Done' : 'Select'; if (!on) { selectedPhotoIds.clear(); albumNameInput.value = ''; renderGrid(); } else updateGridSelectUI(); }
+    function openGridView(sel = false) { closePopovers(); if (roomOverlay.classList.contains('open')) closeRoomView(true); renderGrid(); setSelectMode(sel); gridScroll.scrollTop = 0; gridOverlay.style.transition = ''; gridOverlay.style.transform = ''; if (!gridOverlay.classList.contains('open')) { gridOverlay.classList.add('open'); gridOverlay.setAttribute('aria-hidden', 'false'); pushHistoryState('grid'); } }
+    function closeGridView(pop = false) { if (!gridOverlay.classList.contains('open')) return; setSelectMode(false); gridOverlay.style.transition = ''; gridOverlay.style.transform = ''; gridOverlay.classList.remove('open'); gridOverlay.setAttribute('aria-hidden', 'true'); if (!pop) popHistoryIfNeeded('grid'); kickAnim(); }
+    swipeHandle.addEventListener('click', () => openGridView(false)); closeGridBtn.addEventListener('click', () => closeGridView(false)); selectModeBtn.addEventListener('click', () => setSelectMode(!isSelecting));
+    gridEditBtn.addEventListener('click', () => { if (selectedPhotoIds.size !== 1) return; const i = visibleList.findIndex((p) => p.id === Array.from(selectedPhotoIds)[0]); if (i !== -1) { closeGridView(false); openLightbox(i); enterEditMode(); } });
+    saveAlbumBtn.addEventListener('click', async () => {
+      if (!selectedPhotoIds.size) return; const name = albumNameInput.value.trim() || `Album ${albums.length + 1}`;
+      const ex = albums.find((a) => a.name.toLowerCase() === name.toLowerCase());
+      if (ex) { ex.photoIds = Array.from(new Set([...ex.photoIds, ...selectedPhotoIds])); await idbPut('albums', ex); activeAlbumId = ex.id; }
+      else { const al = { id: `album-${Date.now()}`, name, photoIds: Array.from(selectedPhotoIds) }; albums.push(al); await idbPut('albums', al); activeAlbumId = al.id; }
+      closeGridView(false); renderStage(true);
+    });
+    deleteSelectedBtn.addEventListener('click', async () => { if (!selectedPhotoIds.size) return; await deletePhotosByIds(selectedPhotoIds); setSelectMode(false); renderStage(false); });
+    removeFromAlbumBtn.addEventListener('click', async () => { const a = albums.find((x) => x.id === activeAlbumId); if (!a || !selectedPhotoIds.size) return; a.photoIds = a.photoIds.filter((id) => !selectedPhotoIds.has(id)); await idbPut('albums', a); setSelectMode(false); renderStage(true); });
+
+    gridOverlay.addEventListener('touchstart', (e) => { if (!gridOverlay.classList.contains('open')) return; gridTouchStartY = e.touches[0].clientY; gridPullOffset = 0; isPullingGrid = false; startedOnGridHeader = !!e.target.closest('.grid-header'); }, { passive: true });
+    gridOverlay.addEventListener('touchmove', (e) => { if (!gridOverlay.classList.contains('open')) return; const dy = e.touches[0].clientY - gridTouchStartY; if (!isPullingGrid) { if ((startedOnGridHeader || gridScroll.scrollTop <= 1) && dy > 10) { isPullingGrid = true; gridOverlay.style.transition = 'none'; } else return; } e.preventDefault(); gridPullOffset = Math.max(0, dy); gridOverlay.style.transform = `translateY(${gridPullOffset}px)`; }, { passive: false });
+    function finishGridPull() { if (!isPullingGrid) return; isPullingGrid = false; gridOverlay.style.transition = ''; gridOverlay.style.transform = ''; if (gridPullOffset > 90) closeGridView(false); gridPullOffset = 0; }
+    gridOverlay.addEventListener('touchend', finishGridPull); gridOverlay.addEventListener('touchcancel', finishGridPull);
+    gridHeader.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' || e.target.closest('button')) return; mousePullActive = true; gridTouchStartY = e.clientY; gridPullOffset = 0; gridOverlay.style.transition = 'none'; });
+    window.addEventListener('pointermove', (e) => { if (!mousePullActive) return; gridPullOffset = Math.max(0, e.clientY - gridTouchStartY); gridOverlay.style.transform = `translateY(${gridPullOffset}px)`; });
+    window.addEventListener('pointerup', () => { if (!mousePullActive) return; mousePullActive = false; gridOverlay.style.transition = ''; gridOverlay.style.transform = ''; if (gridPullOffset > 90) closeGridView(false); gridPullOffset = 0; });
+    function getRoomCount() { return Math.max(1, Math.ceil(getVisiblePhotos().length / PHOTOS_PER_ROOM)); }
+    function updateRoomCamera() { const p = Math.min(540, Math.max(330, Math.round(window.innerWidth * 0.68))); roomViewport.style.setProperty('--room-persp', `${p}px`); roomCamera.style.transform = `translateZ(${p}px) rotateX(${roomPitch}deg) rotateY(${roomYaw}deg)`; }
+    function getSlotLayout(pid, dw, di, cnt) { return roomLayouts[pid] || { wall: dw, x: cnt === 1 ? 50 : (di === 0 ? 31 : 69), y: 48, scale: 100 }; }
+    function syncRoomSliders() {
+      if (!selectedRoomPhotoId || !roomLayouts[selectedRoomPhotoId]) return;
+      const l = roomLayouts[selectedRoomPhotoId]; roomSizeSlider.value = l.scale; roomXSlider.value = l.x; roomYSlider.value = l.y;
+      document.querySelectorAll('#roomAdjustBar button[data-wall]').forEach((b) => b.classList.toggle('active', Number(b.dataset.wall) === l.wall));
+    }
+    function buildRoomScene(roomIdx) {
+      const photos = getVisiblePhotos(), total = getRoomCount();
+      currentRoomIndex = ((roomIdx % total) + total) % total;
+      const start = currentRoomIndex * PHOTOS_PER_ROOM, rPhotos = photos.slice(start, start + PHOTOS_PER_ROOM);
+      roomIndicator.textContent = `Room ${currentRoomIndex + 1} / ${total}`;
+      roomCamera.innerHTML = '';
+      const cl = document.createElement('div'); cl.className = 'room-surface room-ceiling'; cl.style.transform = 'rotateX(-90deg) translateZ(-320px)'; roomCamera.appendChild(cl);
+      const fl = document.createElement('div'); fl.className = 'room-surface room-floor'; fl.style.transform = 'rotateX(90deg) translateZ(-320px)'; roomCamera.appendChild(fl);
+      const walls = ['rotateY(0deg) translateZ(-500px)', 'rotateY(-90deg) translateZ(-500px)', 'rotateY(180deg) translateZ(-500px)', 'rotateY(90deg) translateZ(-500px)'].map((t) => { const w = document.createElement('div'); w.className = 'room-surface room-wall'; w.style.transform = t; roomCamera.appendChild(w); return w; });
+
+      const door = document.createElement('div'), more = total > 1; door.className = 'room-door';
+      door.innerHTML = `<div class="door-sign">${more ? (currentRoomIndex + 1 < total ? `Room ${currentRoomIndex + 2} →` : 'Room 1 ↺') : 'Exit to Circle'}</div><div class="door-panel"></div><div class="door-panel"></div><div class="door-knob"></div>`;
+      door.addEventListener('click', () => { if (roomDragDist >= 8) return; more ? switchRoom(currentRoomIndex + 1) : closeRoomView(false); });
+      walls[3].appendChild(door);
+
+      if (isRoomArranging && (!selectedRoomPhotoId || !rPhotos.some((p) => p.id === selectedRoomPhotoId)) && rPhotos[0]) selectedRoomPhotoId = rPhotos[0].id;
+      rPhotos.forEach((p, idx) => {
+        const dw = Math.floor(idx / 2), di = idx % 2, cnt = rPhotos.filter((_, j) => Math.floor(j / 2) === dw).length;
+        const lay = getSlotLayout(p.id, dw, di, cnt); roomLayouts[p.id] = { ...lay };
+        const slot = document.createElement('div');
+        slot.className = `wall-art-slot ${isRoomArranging && selectedRoomPhotoId === p.id ? 'selected' : ''}`;
+        slot.dataset.pid = p.id; slot.style.left = `${lay.x}%`; slot.style.top = `${lay.y}%`; slot.style.transform = `translate(-50%,-50%) scale(${lay.scale / 100})`;
+        const img = document.createElement('img');
+        img.onload = () => { const a = (img.naturalWidth && img.naturalHeight) ? img.naturalWidth / img.naturalHeight : 1; let w = 270, h = w / a; if (h > 310) { h = 310; w = h * a; } slot.style.width = `${Math.round(w + 20)}px`; slot.style.height = `${Math.round(h + 20)}px`; };
+        img.src = p.url; slot.appendChild(img);
+        slot.addEventListener('click', () => {
+          if (roomDragDist >= 8) return;
+          if (isRoomArranging) { selectedRoomPhotoId = p.id; roomCamera.querySelectorAll('.wall-art-slot').forEach((e) => e.classList.toggle('selected', e.dataset.pid === p.id)); syncRoomSliders(); }
+          else openLightbox(start + idx);
+        });
+        walls[Math.max(0, Math.min(2, lay.wall))].appendChild(slot);
+      });
+      syncRoomSliders(); updateRoomCamera();
+    }
+    function applyWallAdj() {
+      if (!selectedRoomPhotoId || !roomLayouts[selectedRoomPhotoId]) return;
+      const l = roomLayouts[selectedRoomPhotoId], s = roomCamera.querySelector(`.wall-art-slot[data-pid="${selectedRoomPhotoId}"]`);
+      if (s) { s.style.left = `${l.x}%`; s.style.top = `${l.y}%`; s.style.transform = `translate(-50%,-50%) scale(${l.scale / 100})`; }
+      idbPut('settings', { key: 'roomLayouts', value: roomLayouts });
+    }
+    roomArrangeBtn.addEventListener('click', () => { isRoomArranging = !isRoomArranging; roomOverlay.classList.toggle('arranging', isRoomArranging); roomArrangeBtn.classList.toggle('active', isRoomArranging); buildRoomScene(currentRoomIndex); });
+    roomSizeSlider.addEventListener('input', (e) => { if (!selectedRoomPhotoId) return; roomLayouts[selectedRoomPhotoId].scale = Number(e.target.value); applyWallAdj(); });
+    roomXSlider.addEventListener('input', (e) => { if (!selectedRoomPhotoId) return; roomLayouts[selectedRoomPhotoId].x = Number(e.target.value); applyWallAdj(); });
+    roomYSlider.addEventListener('input', (e) => { if (!selectedRoomPhotoId) return; roomLayouts[selectedRoomPhotoId].y = Number(e.target.value); applyWallAdj(); });
+    document.querySelectorAll('#roomAdjustBar button[data-wall]').forEach((b) => b.addEventListener('click', () => { if (!selectedRoomPhotoId) return; roomLayouts[selectedRoomPhotoId].wall = Number(b.dataset.wall); idbPut('settings', { key: 'roomLayouts', value: roomLayouts }); buildRoomScene(currentRoomIndex); }));
+    roomResetLayoutBtn.addEventListener('click', () => { roomLayouts = {}; idbPut('settings', { key: 'roomLayouts', value: roomLayouts }); buildRoomScene(currentRoomIndex); });
+
+    function switchRoom(i) { roomCamera.style.opacity = '0'; setTimeout(() => { buildRoomScene(i); roomYaw = 0; roomPitch = -2; roomVelX = 0; roomVelY = 0; updateRoomCamera(); roomCamera.style.opacity = '1'; }, 180); }
+    function openRoomView(s = 0) { closePopovers(); roomYaw = 0; roomPitch = -2; roomVelX = 0; roomVelY = 0; buildRoomScene(s); if (!roomOverlay.classList.contains('open')) { roomOverlay.classList.add('open'); roomOverlay.setAttribute('aria-hidden', 'false'); pushHistoryState('room'); } }
+    function closeRoomView(pop = false) { if (!roomOverlay.classList.contains('open')) return; isRoomArranging = false; roomOverlay.classList.remove('open', 'arranging'); roomArrangeBtn.classList.remove('active'); roomOverlay.setAttribute('aria-hidden', 'true'); if (!pop) popHistoryIfNeeded('room'); }
+    roomPrevBtn.addEventListener('click', () => switchRoom(currentRoomIndex - 1)); roomNextBtn.addEventListener('click', () => switchRoom(currentRoomIndex + 1));
+    roomExitBtn.addEventListener('click', () => closeRoomView(false)); roomToGridBtn.addEventListener('click', () => { closeRoomView(false); applyGridLook('medium', false); openGridView(false); });
+    roomOverlay.addEventListener('pointerdown', (e) => { if (e.target.closest('.room-hud') || e.target.closest('#roomAdjustBar')) return; roomDragging = true; roomLastX = e.clientX; roomLastY = e.clientY; roomDragDist = 0; roomVelX = 0; roomVelY = 0; kickAnim(); });
+    window.addEventListener('pointermove', (e) => { if (!roomDragging) return; const dx = e.clientX - roomLastX, dy = e.clientY - roomLastY; roomLastX = e.clientX; roomLastY = e.clientY; roomDragDist += Math.hypot(dx, dy); const vx = -dx * 0.24, vy = dy * 0.16; roomYaw += vx; roomPitch = Math.max(-32, Math.min(32, roomPitch + vy)); roomVelX = roomVelX * 0.4 + vx * 0.6; roomVelY = roomVelY * 0.4 + vy * 0.6; updateRoomCamera(); });
+    window.addEventListener('pointerup', () => { roomDragging = false; });
+
+    function applyLightboxTransform() { lightboxStage.style.transform = `translate3d(${lbPanX}px, ${lbPanY}px, 0) scale(${lbScale})`; zoomResetBtn.textContent = `${lbScale.toFixed(1).replace(/\.0$/, '')}×`; }
+    function setLightboxZoom(s) { lbScale = Math.max(1, Math.min(5, s)); if (lbScale === 1) { lbPanX = 0; lbPanY = 0; } applyLightboxTransform(); }
+    function resetDeleteConfirm() { lbDeleteConfirm = false; lbDeleteBtn.classList.remove('confirming'); lbDeleteBtn.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>`; }
+
+    function showLightboxIndex(idx) {
+      if (!visibleList.length) return;
+      lbIndex = ((idx % visibleList.length) + visibleList.length) % visibleList.length;
+      lbScale = 1; lbPanX = 0; lbPanY = 0; resetDeleteConfirm(); closeExifDrawer(); lightboxStage.classList.remove('dragging');
+      const p = visibleList[lbIndex]; lightboxImg.src = p.url; applyHoloClasses(lightboxStage, p.holo); applyLightboxTransform();
+      activeCards.forEach((c) => c.el.remove()); activeCards.clear(); scrollPos = lbIndex; snapTarget = lbIndex; velocity = 0; kickAnim();
+    }
+    function openLightbox(idx) { if (!visibleList.length) return; const w = lightbox.classList.contains('open'); lbLastTap = 0; lightbox.classList.remove('editing'); showLightboxIndex(idx); if (!w) { lightbox.classList.add('open'); pushHistoryState('lightbox'); } }
+    function closeLightbox(pop = false) { if (!lightbox.classList.contains('open')) return; exitEditMode(); closeExifDrawer(); lightbox.classList.remove('open'); resetDeleteConfirm(); if (!pop) popHistoryIfNeeded('lightbox'); }
+
+    closeLightboxBtn.addEventListener('click', () => closeLightbox(false));
+    lbPrevBtn.addEventListener('click', (e) => { e.stopPropagation(); showLightboxIndex(lbIndex - 1); });
+    lbNextBtn.addEventListener('click', (e) => { e.stopPropagation(); showLightboxIndex(lbIndex + 1); });
+    zoomInBtn.addEventListener('click', (e) => { e.stopPropagation(); setLightboxZoom(lbScale + 0.6); });
+    zoomOutBtn.addEventListener('click', (e) => { e.stopPropagation(); setLightboxZoom(lbScale - 0.6); });
+    zoomResetBtn.addEventListener('click', (e) => { e.stopPropagation(); setLightboxZoom(1); });
+    lbDeleteBtn.addEventListener('click', async (e) => {
+      e.stopPropagation(); const t = visibleList[lbIndex]; if (!t) return;
+      if (!lbDeleteConfirm) { lbDeleteConfirm = true; lbDeleteBtn.classList.add('confirming'); lbDeleteBtn.textContent = 'Delete?'; return; }
+      await deletePhotosByIds(new Set([t.id])); renderStage(false);
+      if (!visibleList.length) { closeLightbox(false); return; }
+      showLightboxIndex(Math.min(lbIndex, visibleList.length - 1));
+    });
+
+    lightbox.addEventListener('wheel', (e) => { if (!lightbox.classList.contains('editing')) { e.preventDefault(); setLightboxZoom(lbScale - e.deltaY * 0.002); } }, { passive: false });
+    lightbox.addEventListener('touchstart', (e) => {
+      if (lightbox.classList.contains('editing') || e.target.closest('button') || e.target.closest('#lbEditPanel') || e.target.closest('#exifDrawer')) return;
+      lbTapMoved = false; lbSwipeMode = null;
+      if (e.touches.length === 2) { lbPinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); lbPinchScale = lbScale; lightboxStage.classList.add('dragging'); }
+      else if (e.touches.length === 1) { lbDragging = true; lbStartX = lbLastX = e.touches[0].clientX; lbStartY = lbLastY = e.touches[0].clientY; if (lbScale <= 1.02 && lbStartX > window.innerWidth - 38) lbSwipeMode = 'right-edge-back'; lightboxStage.classList.add('dragging'); }
+    }, { passive: true });
+    lightbox.addEventListener('touchmove', (e) => {
+      if (lightbox.classList.contains('editing')) return;
+      if (e.touches.length === 2) { e.preventDefault(); lbTapMoved = true; setLightboxZoom(lbPinchScale * (Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) / Math.max(1, lbPinchDist))); return; }
+      if (e.touches.length !== 1 || !lbDragging) return;
+      const cx = e.touches[0].clientX, cy = e.touches[0].clientY, dx = cx - lbStartX, dy = cy - lbStartY;
+      if (Math.hypot(dx, dy) > 16) lbTapMoved = true;
+      if (lbScale > 1.02) { e.preventDefault(); lbPanX += cx - lbLastX; lbPanY += cy - lbLastY; lbLastX = cx; lbLastY = cy; applyLightboxTransform(); }
+      else if (lbTapMoved) {
+        e.preventDefault();
+        if (!lbSwipeMode) { if (Math.abs(dy) > Math.abs(dx) * 1.2 && dy > 0) lbSwipeMode = 'down-close'; else if (Math.abs(dx) > Math.abs(dy)) lbSwipeMode = 'nav'; }
+        if (lbSwipeMode === 'nav' || lbSwipeMode === 'right-edge-back') lightboxStage.style.transform = `translate3d(${dx * 0.45}px,0,0)`;
+        else if (lbSwipeMode === 'down-close') lightboxStage.style.transform = `translate3d(0,${Math.max(0, dy)}px,0)`;
+      }
+    }, { passive: false });
+    lightbox.addEventListener('touchend', (e) => {
+      if (lightbox.classList.contains('editing') || e.touches.length > 0) return;
+      lbLastTouchEnd = Date.now(); lightboxStage.classList.remove('dragging');
+      if (e.changedTouches?.[0] && lbTapMoved) {
+        const ex = e.changedTouches[0].clientX - lbStartX, ey = e.changedTouches[0].clientY - lbStartY;
+        if (lbScale <= 1.02) {
+          if (lbSwipeMode === 'right-edge-back' && ex < -45) { closeLightbox(false); lbDragging = false; return; }
+          if (lbSwipeMode === 'down-close' && ey > 75) { closeLightbox(false); lbDragging = false; return; }
+          if (lbSwipeMode === 'nav' && Math.abs(ex) > 48) { showLightboxIndex(ex < 0 ? lbIndex + 1 : lbIndex - 1); lbDragging = false; return; }
+          applyLightboxTransform();
+        }
+      }
+      lbDragging = false;
+      if (!lbTapMoved && !e.target.closest('button') && !e.target.closest('#exifDrawer')) {
+        e.preventDefault(); const now = Date.now();
+        if (now - lbLastTap < 340) { setLightboxZoom(lbScale > 1.2 ? 1 : 2.5); lbLastTap = 0; } else lbLastTap = now;
+      }
+    });
+    lightboxStage.addEventListener('pointerdown', (e) => { if (lightbox.classList.contains('editing') || e.pointerType !== 'mouse' || lbScale <= 1) return; e.stopPropagation(); lbDragging = true; lbLastX = e.clientX; lbLastY = e.clientY; lightboxStage.classList.add('dragging'); });
+    window.addEventListener('pointermove', (e) => { if (!lbDragging || !lightbox.classList.contains('open') || lightbox.classList.contains('editing') || lbScale <= 1 || e.pointerType !== 'mouse') return; lbPanX += e.clientX - lbLastX; lbPanY += e.clientY - lbLastY; lbLastX = e.clientX; lbLastY = e.clientY; applyLightboxTransform(); });
+    window.addEventListener('pointerup', () => { lbDragging = false; lightboxStage.classList.remove('dragging'); });
+    lightbox.addEventListener('dblclick', (e) => { if (lightbox.classList.contains('editing') || Date.now() - lbLastTouchEnd < 500 || e.target.closest('button')) return; e.stopPropagation(); setLightboxZoom(lbScale > 1.2 ? 1 : 2.5); });
+
+    function updateSaverClock() { const n = new Date(); saverTime.textContent = n.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }); saverDate.textContent = n.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }); }
+    function openScreensaver() {
+      closePopovers(); updateSaverClock();
+      const idx = ((Math.round(scrollPos) % Math.max(1, visibleList.length)) + Math.max(1, visibleList.length)) % Math.max(1, visibleList.length);
+      if (visibleList[idx]) saverMonitorImg.src = visibleList[idx].url;
+      saverWheelWrap.innerHTML = ''; saverCards = [];
+      const cnt = Math.min(6, visibleList.length);
+      for (let i = 0; i < cnt; i++) { const el = document.createElement('div'); el.className = 'saver-card'; el.innerHTML = `<img src="${visibleList[i].url}" alt=""/>`; saverWheelWrap.appendChild(el); saverCards.push({ el, idx: i }); }
+      saverWheelAngle = 0; screensaverOverlay.classList.add('open'); screensaverOverlay.setAttribute('aria-hidden', 'false'); pushHistoryState('saver');
+      clearInterval(saverTimer);
+      saverTimer = setInterval(() => {
+        updateSaverClock(); saverWheelAngle += 0.03; const n = saverCards.length;
+        saverCards.forEach((sc) => { const a = saverWheelAngle + (sc.idx / Math.max(1, n)) * Math.PI * 2, x = Math.sin(a) * 90, z = Math.cos(a), d = (z + 1) / 2; sc.el.style.transform = `translate3d(${x}px,0,0) translate(-50%,-50%) scale(${0.55 + d * 0.45})`; sc.el.style.opacity = 0.25 + d * 0.75; sc.el.style.zIndex = Math.round(d * 20); });
+      }, 50);
+    }
+    function closeScreensaver(pop = false) { if (!screensaverOverlay.classList.contains('open')) return; clearInterval(saverTimer); saverTimer = null; screensaverOverlay.classList.remove('open'); screensaverOverlay.setAttribute('aria-hidden', 'true'); if (!pop) popHistoryIfNeeded('saver'); }
+    saverBtn.addEventListener('click', openScreensaver); screensaverOverlay.addEventListener('click', () => closeScreensaver(false));
+
+    function setMode(fl) { isFloating = fl; steadyBtn.classList.toggle('active', !fl); floatingBtn.classList.toggle('active', fl); idbPut('settings', { key: 'isFloating', value: fl }); kickAnim(); }
+    steadyBtn.addEventListener('click', () => setMode(false)); floatingBtn.addEventListener('click', () => setMode(true));
+    function stepBy(d) { if (visibleList.length <= 1) return; snapTarget = Math.round(snapTarget !== null ? snapTarget : scrollPos) + d; velocity = 0; kickAnim(); }
+    window.addEventListener('keydown', (e) => {
+      if (screensaverOverlay.classList.contains('open')) { closeScreensaver(false); return; }
+      if (e.key === 'Escape') { if (lightbox.classList.contains('editing')) { exitEditMode(); return; } closeLightbox(false); closePopovers(); closeGridView(false); closeRoomView(false); return; }
+      if (lightbox.classList.contains('open')) { if (!lightbox.classList.contains('editing')) { if (e.key === 'ArrowLeft') showLightboxIndex(lbIndex - 1); if (e.key === 'ArrowRight') showLightboxIndex(lbIndex + 1); } return; }
+      if (gridOverlay.classList.contains('open') || roomOverlay.classList.contains('open')) return;
+      if (e.key === 'ArrowLeft') stepBy(-1); if (e.key === 'ArrowRight') stepBy(1); if (e.key === 'ArrowUp') openGridView(false);
+    });
+
+    stage.addEventListener('pointerdown', (e) => { closePopovers(); isDragging = true; dragAxis = null; startX = e.clientX; startY = e.clientY; lastX = e.clientX; dragDistance = 0; snapTarget = null; velocity = 0; kickAnim(); });
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dxT = e.clientX - startX, dyT = e.clientY - startY;
+      if (!dragAxis) { if (Math.hypot(dxT, dyT) < 8) return; dragAxis = Math.abs(dyT) > Math.abs(dxT) * 1.2 ? 'y' : 'x'; }
+      if (dragAxis === 'y') { if (dyT < -65) { isDragging = false; dragAxis = null; openGridView(false); } return; }
+      if (visibleList.length <= 1) return;
+      const dx = e.clientX - lastX; lastX = e.clientX; dragDistance += Math.abs(dx);
+      const dPos = -dx / Math.max(170, window.innerWidth * 0.42); scrollPos += dPos; velocity = velocity * 0.35 + dPos * 0.65;
+    });
+    window.addEventListener('pointerup', () => { isDragging = false; dragAxis = null; });
+    stage.addEventListener('wheel', (e) => { if (visibleList.length <= 1 || lightbox.classList.contains('open') || gridOverlay.classList.contains('open') || roomOverlay.classList.contains('open')) return; e.preventDefault(); snapTarget = null; lastWheelTime = performance.now(); const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; velocity = Math.max(-0.35, Math.min(0.35, velocity + delta * 0.0011)); kickAnim(); }, { passive: false });
+
+    function animate(time) {
+      const count = visibleList.length;
+      if (!isDragging && count > 1) {
+        const wa = (time - lastWheelTime) < 200;
+        if (snapTarget !== null) { scrollPos += (snapTarget - scrollPos) * 0.11; if (Math.abs(snapTarget - scrollPos) < 0.001) scrollPos = snapTarget; }
+        else {
+          scrollPos += velocity;
+          velocity *= 0.92;
+          if (!wa && Math.abs(velocity) < 0.004) {
+            velocity = 0;
+            snapTarget = Math.round(scrollPos);
+          }
+        }
+      }
+
+      if (roomOverlay.classList.contains('open') && !roomDragging &&
+          (Math.abs(roomVelX) > 0.02 || Math.abs(roomVelY) > 0.02)) {
+        roomYaw += roomVelX;
+        roomPitch = Math.max(-32, Math.min(32, roomPitch + roomVelY));
+        roomVelX *= 0.92;
+        roomVelY *= 0.92;
+        updateRoomCamera();
+      }
+
+      floatBlend += ((isFloating ? 1 : 0) - floatBlend) * 0.08;
+      if (!isFloating && floatBlend < 0.001) floatBlend = 0;
+
+      if (count > 0) {
+        const cs = Math.round(scrollPos);
+        const minO = count < 7 ? -Math.floor((count - 1) / 2) : -3;
+        const maxO = count < 7 ? Math.ceil((count - 1) / 2) : 3;
+        const wanted = new Set();
+        for (let o = minO; o <= maxO; o++) wanted.add(cs + o);
+
+        for (const [s, c] of activeCards.entries()) {
+          if (!wanted.has(s)) { c.el.remove(); activeCards.delete(s); }
+        }
+        for (const s of wanted) {
+          if (!activeCards.has(s)) {
+            const pi = ((s % count) + count) % count;
+            activeCards.set(s, createCardForSlot(visibleList[pi], pi));
+          }
+        }
+
+        const spread = Math.min(window.innerWidth * 0.46, 520);
+        const steadyY = -28 * (1 - floatBlend);
+        const tf = 1 - transparencyPct / 100;
+
+        for (const [s, c] of activeCards.entries()) {
+          const d = s - scrollPos, ad = Math.abs(d);
+          const x = Math.sin(d * 0.50) * spread;
+          const ry = Math.max(-44, Math.min(44, d * 22));
+          const sc = Math.max(0.28, 1 - ad * 0.30);
+          const op = Math.max(0, Math.exp(-ad * 0.74) * (1 - Math.pow(ad / 2.8, 4))) * tf;
+          const y = steadyY + ((1 - Math.cos(d * 0.50)) * 75 - 42 + Math.sin(time * 0.002 + s * 1.1) * 10) * floatBlend;
+
+          c.el.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%) perspective(1000px) rotateY(${ry.toFixed(1)}deg) scale(${sc})`;
+          c.el.style.opacity = op;
+          c.el.style.zIndex = Math.round(Math.max(0, 100 - ad * 30));
+          c.el.style.pointerEvents = ad < 1.6 ? 'auto' : 'none';
+        }
+      }
+
+      const more = isDragging || isFloating || floatBlend > 0.001 ||
+        Math.abs(velocity) > 0.0005 ||
+        (snapTarget !== null && Math.abs(snapTarget - scrollPos) > 0.001) ||
+        (roomOverlay.classList.contains('open') &&
+          (roomDragging || Math.abs(roomVelX) > 0.02 || Math.abs(roomVelY) > 0.02));
+      if (more) requestAnimationFrame(animate);
+      else animRunning = false;
+    }
+
+    async function init() {
+      applyBackground((await idbGetSetting('activeBgId')) || 'midnight');
+      const sg = await idbGetSetting('isGlassOn');
+      applyGlass(sg !== null ? sg : true);
+      const st = await idbGetSetting('transparencyPct');
+      applyTransparency(st !== null ? st : 0);
+      if (await idbGetSetting('isFloating')) setMode(true);
+      isLowPoly = !!(await idbGetSetting('isLowPoly'));
+      document.body.classList.toggle('low-poly', isLowPoly);
+      roomLayouts = (await idbGetSetting('roomLayouts')) || {};
+      const sl = await idbGetSetting('gridLook');
+      applyGridLook(sl === 'wall' ? 'medium' : (sl || 'medium'), false);
+      albums = await idbGetAll('albums');
+
+      const sp = await idbGetAll('photos');
+      sp.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      if (sp.length) {
+        allPhotos = sp.map((p) => {
+          const u = URL.createObjectURL(p.blob);
+          const ou = p.origBlob && p.origBlob !== p.blob ? URL.createObjectURL(p.origBlob) : u;
+          return {
+            id: p.id, name: p.name, url: u, origUrl: ou,
+            filter: p.filter || 'none', strength: p.strength ?? 100,
+            holo: p.holo || 'none', isSticker: !!p.isSticker,
+            exif: p.exif || {}, ts: p.createdAt || 0
+          };
+        });
+      }
+      if (!allPhotos.length) allPhotos = buildSamples();
+      renderStage(true);
+    }
+    init();
+  </script>
+</body>
+</html>
